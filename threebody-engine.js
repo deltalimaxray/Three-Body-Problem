@@ -1,35 +1,37 @@
 const ORBIT_CATALOG = {
-  1:  { name: 'Hierarchical Epicycle',       scale: 0.24, dt: 0.004, bodies: [{x:-1.3,y:0,vx:0,vy:-0.35},{x:0.62,y:0,vx:0,vy:1.38},{x:0.68,y:0,vx:0,vy:-1.03}] },
-  2:  { name: 'Butterfly I (Šuvakov)',       scale: 0.28, dt: 0.004, collinear: [0.306893, 0.125507] },
-  3:  { name: 'Butterfly II (Twisted 8)',    scale: 0.28, dt: 0.004, collinear: [0.392955, 0.097579] },
-  4:  { name: 'Bumblebee Lattice',           scale: 0.26, dt: 0.004, collinear: [0.184279, 0.587188] },
-  5:  { name: 'Retrograde Binary Coil',      scale: 0.22, dt: 0.003, bodies: [{x:-1.5,y:0,vx:0,vy:-0.28},{x:0.71,y:0,vx:0,vy:1.85},{x:0.79,y:0,vx:0,vy:-1.57}] },
-  6:  { name: 'Moth I (Asymmetric Loop)',    scale: 0.26, dt: 0.004, collinear: [0.464445, 0.396060] },
-  7:  { name: 'Moth II (Dual Oval)',         scale: 0.26, dt: 0.004, collinear: [0.439166, 0.452968] },
-  8:  { name: '3-Fold Lagrange Pinwheel',    scale: 0.25, dt: 0.005, radial3: [0.28, 0.62] },
-  9:  { name: 'Moth III (Crosshair Chord)',  scale: 0.27, dt: 0.004, collinear: [0.383444, 0.377364] },
-  10: { name: 'Moore-Crisci Figure-8',       scale: 0.28, dt: 0.005, collinear: [0.347111, 0.532728] },
-  11: { name: 'Goggles Tri-Slingshot',       scale: 0.30, dt: 0.003, collinear: [0.083300, 0.127889] },
-  12: { name: 'Butterfly III (Double Cusp)', scale: 0.28, dt: 0.004, collinear: [0.405916, 0.230163] },
-  13: { name: 'Lagrange Equilateral Ring',   scale: 0.26, dt: 0.008, radial3: [0.0, 0.75983568565] },
-  14: { name: 'Butterfly IV (Braided Hook)', scale: 0.28, dt: 0.004, collinear: [0.350112, 0.079339] },
-  15: { name: 'Broucke-Hénon Criss-Cross',   scale: 0.16, dt: 0.003, bodies: [{x:-0.989262,y:0,vx:0,vy:1.916924},{x:2.209638,y:0,vx:0,vy:0.191027},{x:-1.220376,y:0,vx:0,vy:-2.107951}] },
-  16: { name: '6-Petal Rosette Resonance',   scale: 0.22, dt: 0.003, bodies: [{x:-0.35,y:0,vx:0,vy:-1.22},{x:0.35,y:0,vx:0,vy:1.22},{x:1.45,y:0,vx:0,vy:-0.78}] },
-  17: { name: 'Dragonfly Twin-Lobe',         scale: 0.26, dt: 0.004, collinear: [0.080584, 0.588836] },
-  18: { name: 'Sugar-Heart Elliptical',      scale: 0.27, dt: 0.004, collinear: [0.416822, 0.330333] },
-  19: { name: 'Yin-Yang I (S-Curve)',        scale: 0.26, dt: 0.004, collinear: [0.513938, 0.304736] },
-  20: { name: 'Concentric Triple Resonance', scale: 0.22, dt: 0.004, bodies: [{x:0.45,y:0,vx:0,vy:1.49},{x:-0.92,y:0,vx:0,vy:-1.28},{x:1.45,y:0,vx:0,vy:1.17}] }
+  1:  { name: 'Hierarchical Epicycle',       scale: 0.24, dt: 0.002, bodies: [{x:-1.3,y:0,vx:0,vy:-0.35},{x:0.62,y:0,vx:0,vy:1.38},{x:0.68,y:0,vx:0,vy:-1.03}] },
+  2:  { name: 'Butterfly I (Šuvakov)',       scale: 0.28, dt: 0.002, collinear: [0.306893, 0.125507] },
+  3:  { name: 'Butterfly II (Twisted 8)',    scale: 0.28, dt: 0.002, collinear: [0.392955, 0.097579] },
+  4:  { name: 'Bumblebee Lattice',           scale: 0.26, dt: 0.002, collinear: [0.184279, 0.587188] },
+  5:  { name: 'Retrograde Binary Coil',      scale: 0.22, dt: 0.0015, bodies: [{x:-1.5,y:0,vx:0,vy:-0.28},{x:0.71,y:0,vx:0,vy:1.85},{x:0.79,y:0,vx:0,vy:-1.57}] },
+  6:  { name: 'Moth I (Asymmetric Loop)',    scale: 0.26, dt: 0.002, collinear: [0.464445, 0.396060] },
+  7:  { name: 'Moth II (Dual Oval)',         scale: 0.26, dt: 0.002, collinear: [0.439166, 0.452968] },
+  8:  { name: '3-Fold Lagrange Pinwheel',    scale: 0.25, dt: 0.0025, radial3: [0.28, 0.62] },
+  9:  { name: 'Moth III (Crosshair Chord)',  scale: 0.27, dt: 0.002, collinear: [0.383444, 0.377364] },
+  10: { name: 'Moore-Crisci Figure-8',       scale: 0.28, dt: 0.0025, collinear: [0.347111, 0.532728] },
+  11: { name: 'Goggles Tri-Slingshot',       scale: 0.30, dt: 0.0015, collinear: [0.083300, 0.127889] },
+  12: { name: 'Butterfly III (Double Cusp)', scale: 0.28, dt: 0.002, collinear: [0.405916, 0.230163] },
+  13: { name: 'Lagrange Equilateral Ring',   scale: 0.26, dt: 0.004, radial3: [0.0, 0.75983568565] },
+  14: { name: 'Butterfly IV (Braided Hook)', scale: 0.28, dt: 0.002, collinear: [0.350112, 0.079339] },
+  15: { name: 'Broucke-Hénon Criss-Cross',   scale: 0.16, dt: 0.0015, bodies: [{x:-0.989262,y:0,vx:0,vy:1.916924},{x:2.209638,y:0,vx:0,vy:0.191027},{x:-1.220376,y:0,vx:0,vy:-2.107951}] },
+  16: { name: '6-Petal Rosette Resonance',   scale: 0.22, dt: 0.0015, bodies: [{x:-0.35,y:0,vx:0,vy:-1.22},{x:0.35,y:0,vx:0,vy:1.22},{x:1.45,y:0,vx:0,vy:-0.78}] },
+  17: { name: 'Dragonfly Twin-Lobe',         scale: 0.26, dt: 0.002, collinear: [0.080584, 0.588836] },
+  18: { name: 'Sugar-Heart Elliptical',      scale: 0.27, dt: 0.002, collinear: [0.416822, 0.330333] },
+  19: { name: 'Yin-Yang I (S-Curve)',        scale: 0.26, dt: 0.002, collinear: [0.513938, 0.304736] },
+  20: { name: 'Concentric Triple Resonance', scale: 0.22, dt: 0.002, bodies: [{x:0.45,y:0,vx:0,vy:1.49},{x:-0.92,y:0,vx:0,vy:-1.28},{x:1.45,y:0,vx:0,vy:1.17}] }
 };
 
 function buildInitialBodies(cfg) {
-  if (cfg.bodies) return cfg.bodies.map(b => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy }));
+  if (cfg.bodies) {
+    return cfg.bodies.map(b => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, ax: 0, ay: 0 }));
+  }
   if (cfg.collinear) {
     const vx = cfg.collinear.at(0);
     const vy = cfg.collinear.at(1);
     return new Array(
-      { x: -1.0, y: 0.0, vx: vx,      vy: vy },
-      { x:  1.0, y: 0.0, vx: vx,      vy: vy },
-      { x:  0.0, y: 0.0, vx: -2 * vx, vy: -2 * vy }
+      { x: -1.0, y: 0.0, vx: vx,      vy: vy,      ax: 0, ay: 0 },
+      { x:  1.0, y: 0.0, vx: vx,      vy: vy,      ax: 0, ay: 0 },
+      { x:  0.0, y: 0.0, vx: -2 * vx, vy: -2 * vy, ax: 0, ay: 0 }
     );
   }
   const vr = cfg.radial3.at(0);
@@ -39,8 +41,48 @@ function buildInitialBodies(cfg) {
     x: Math.cos(a),
     y: Math.sin(a),
     vx: vr * Math.cos(a) - vt * Math.sin(a),
-    vy: vr * Math.sin(a) + vt * Math.cos(a)
+    vy: vr * Math.sin(a) + vt * Math.cos(a),
+    ax: 0,
+    ay: 0
   }));
+}
+
+function updateVerletAccelerations(bodies) {
+  for (let i = 0; i !== 3; i++) {
+    bodies.at(i).ax = 0;
+    bodies.at(i).ay = 0;
+  }
+  for (let i = 0; i !== 3; i++) {
+    for (let j = i + 1; j !== 3; j++) {
+      const bi = bodies.at(i);
+      const bj = bodies.at(j);
+      const dx = bj.x - bi.x;
+      const dy = bj.y - bi.y;
+      const r2 = dx * dx + dy * dy + 1e-12;
+      const invR3 = 1.0 / (r2 * Math.sqrt(r2));
+      const fx = dx * invR3;
+      const fy = dy * invR3;
+      bi.ax += fx; bi.ay += fy;
+      bj.ax -= fx; bj.ay -= fy;
+    }
+  }
+}
+
+function stepVelocityVerlet(bodies, dt) {
+  const halfDt = 0.5 * dt;
+  for (let i = 0; i !== 3; i++) {
+    const b = bodies.at(i);
+    b.vx += b.ax * halfDt;
+    b.vy += b.ay * halfDt;
+    b.x  += b.vx * dt;
+    b.y  += b.vy * dt;
+  }
+  updateVerletAccelerations(bodies);
+  for (let i = 0; i !== 3; i++) {
+    const b = bodies.at(i);
+    b.vx += b.ax * halfDt;
+    b.vy += b.ay * halfDt;
+  }
 }
 
 function launchThreeBodyOrbit(orbitId) {
@@ -74,58 +116,34 @@ function launchThreeBodyOrbit(orbitId) {
 
   let paused = false;
   let hudVisible = true;
-  const TRAIL_LEN = 220;
-  let state = buildInitialBodies(cfg);
+  const TRAIL_LEN = 240;
+  let bodies = buildInitialBodies(cfg);
+  updateVerletAccelerations(bodies);
   let trails = new Array(new Array(), new Array(), new Array());
 
-  function acc(pos) {
-    const out = new Array({ ax: 0, ay: 0 }, { ax: 0, ay: 0 }, { ax: 0, ay: 0 });
-    for (let i = 0; i !== 3; i++) {
-      for (let j = i + 1; j !== 3; j++) {
-        const dx = pos.at(j).x - pos.at(i).x;
-        const dy = pos.at(j).y - pos.at(i).y;
-        const r2 = dx * dx + dy * dy + 1e-10;
-        const invR3 = 1.0 / (r2 * Math.sqrt(r2));
-        out.at(i).ax += dx * invR3; out.at(i).ay += dy * invR3;
-        out.at(j).ax -= dx * invR3; out.at(j).ay -= dy * invR3;
-      }
+  function advanceFrame() {
+    for (let sub = 0; sub !== 4; sub++) {
+      stepVelocityVerlet(bodies, cfg.dt);
     }
-    return out;
-  }
-
-  function step(dt) {
-    const p0 = state.map(b => ({ x: b.x, y: b.y }));
-    const v0 = state.map(b => ({ vx: b.vx, vy: b.vy }));
-    const a0 = acc(p0);
-    const p1 = p0.map((p, i) => ({ x: p.x + v0.at(i).vx * dt * 0.5, y: p.y + v0.at(i).vy * dt * 0.5 }));
-    const v1 = v0.map((v, i) => ({ vx: v.vx + a0.at(i).ax * dt * 0.5, vy: v.vy + a0.at(i).ay * dt * 0.5 }));
-    const a1 = acc(p1);
-    const p2 = p0.map((p, i) => ({ x: p.x + v1.at(i).vx * dt * 0.5, y: p.y + v1.at(i).vy * dt * 0.5 }));
-    const v2 = v0.map((v, i) => ({ vx: v.vx + a1.at(i).ax * dt * 0.5, vy: v.vy + a1.at(i).ay * dt * 0.5 }));
-    const a2 = acc(p2);
-    const p3 = p0.map((p, i) => ({ x: p.x + v2.at(i).vx * dt, y: p.y + v2.at(i).vy * dt }));
-    const v3 = v0.map((v, i) => ({ vx: v.vx + a2.at(i).ax * dt, vy: v.vy + a2.at(i).ay * dt }));
-    const a3 = acc(p3);
-
     for (let i = 0; i !== 3; i++) {
-      state.at(i).x += (dt / 6) * (v0.at(i).vx + 2 * v1.at(i).vx + 2 * v2.at(i).vx + v3.at(i).vx);
-      state.at(i).y += (dt / 6) * (v0.at(i).vy + 2 * v1.at(i).vy + 2 * v2.at(i).vy + v3.at(i).vy);
-      state.at(i).vx += (dt / 6) * (a0.at(i).ax + 2 * a1.at(i).ax + 2 * a2.at(i).ax + a3.at(i).ax);
-      state.at(i).vy += (dt / 6) * (a0.at(i).ay + 2 * a1.at(i).ay + 2 * a2.at(i).ay + a3.at(i).ay);
-      trails.at(i).push({ x: state.at(i).x, y: state.at(i).y });
+      trails.at(i).push({ x: bodies.at(i).x, y: bodies.at(i).y });
       if (trails.at(i).length > TRAIL_LEN) trails.at(i).shift();
     }
   }
 
   function reset() {
-    state = buildInitialBodies(cfg);
+    bodies = buildInitialBodies(cfg);
+    updateVerletAccelerations(bodies);
     trails = new Array(new Array(), new Array(), new Array());
-    for (let s = 0; s !== TRAIL_LEN; s++) step(cfg.dt);
+    for (let s = 0; s !== TRAIL_LEN; s++) advanceFrame();
   }
 
   window.onkeydown = e => {
     if (e.code === 'Space') { e.preventDefault(); paused = !paused; }
-    if (e.key === 'h' || e.key === 'H') { hudVisible = !hudVisible; document.getElementById('hud').style.opacity = hudVisible ? '1' : '0'; }
+    if (e.key === 'h' || e.key === 'H') {
+      hudVisible = !hudVisible;
+      document.getElementById('hud').style.opacity = hudVisible ? '1' : '0';
+    }
     if (e.key === 'r' || e.key === 'R') reset();
   };
 
@@ -133,10 +151,12 @@ function launchThreeBodyOrbit(orbitId) {
 
   function draw() {
     requestAnimationFrame(draw);
-    if (!paused) { step(cfg.dt); step(cfg.dt); }
+    if (!paused) advanceFrame();
+
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, W, H);
+
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
