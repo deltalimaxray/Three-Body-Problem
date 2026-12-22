@@ -1,0 +1,22 @@
+const ORBIT_CATALOG = {
+  1:  { name: 'Hierarchical Epicycle',       scale: 0.24, dt: 0.004,  bodies: [{x:-1.3,y:0,vx:0,vy:-0.35},{x:0.62,y:0,vx:0,vy:1.38},{x:0.68,y:0,vx:0,vy:-1.03}] },
+  2:  { name: 'Butterfly I (Šuvakov)',       scale: 0.28, dt: 0.004,  collinear: [0.306893, 0.125507] },
+  3:  { name: 'Butterfly II (Twisted 8)',    scale: 0.28, dt: 0.004,  collinear: [0.392955, 0.097579] },
+  4:  { name: 'Bumblebee Lattice',           scale: 0.26, dt: 0.004,  collinear: [0.184279, 0.587188] },
+  5:  { name: 'Retrograde Binary Coil',      scale: 0.22, dt: 0.003,  bodies: [{x:-1.5,y:0,vx:0,vy:-0.28},{x:0.71,y:0,vx:0,vy:1.85},{x:0.79,y:0,vx:0,vy:-1.57}] },
+  6:  { name: 'Moth I (Asymmetric Loop)',    scale: 0.26, dt: 0.004,  collinear: [0.464445, 0.396060] },
+  7:  { name: 'Moth II (Dual Oval)',         scale: 0.26, dt: 0.004,  collinear: [0.439166, 0.452968] },
+  8:  { name: '3-Fold Lagrange Pinwheel',    scale: 0.25, dt: 0.005,  radial3: [0.28, 0.62] },
+  9:  { name: 'Moth III (Crosshair Chord)',  scale: 0.27, dt: 0.004,  collinear: [0.383444, 0.377364] },
+  10: { name: 'Moore-Crisci Figure-8',       scale: 0.28, dt: 0.005,  collinear: [0.347111, 0.532728] },
+  11: { name: 'Goggles Tri-Slingshot',       scale: 0.30, dt: 0.003,  collinear: [0.083300, 0.127889] },
+  12: { name: 'Butterfly III (Double Cusp)', scale: 0.28, dt: 0.004,  collinear: [0.405916, 0.230163] },
+  13: { name: 'Lagrange Equilateral Ring',   scale: 0.26, dt: 0.008,  radial3: [0.0, 0.75983568565] },
+  14: { name: 'Butterfly IV (Braided Hook)', scale: 0.28, dt: 0.004,  collinear: [0.350112, 0.079339] },
+  15: { name: 'Broucke-Hénon Criss-Cross',   scale: 0.16, dt: 0.003,  bodies: [{x:-0.989262,y:0,vx:0,vy:1.916924},{x:2.209638,y:0,vx:0,vy:0.191027},{x:-1.220376,y:0,vx:0,vy:-2.107951}] },
+  16: { name: '6-Petal Rosette Resonance',   scale: 0.22, dt: 0.003,  bodies: [{x:-0.35,y:0,vx:0,vy:-1.22},{x:0.35,y:0,vx:0,vy:1.22},{x:1.45,y:0,vx:0,vy:-0.78}] },
+  17: { name: 'Dragonfly Twin-Lobe',         scale: 0.26, dt: 0.004,  collinear: [0.080584, 0.588836] },
+  18: { name: 'Sugar-Heart Elliptical',      scale: 0.27, dt: 0.004,  collinear: [0.416822, 0.330333] },
+  19: { name: 'Yin-Yang I (S-Curve)',        scale: 0.26, dt: 0.004,  collinear: [0.513938, 0.304736] },
+  20: { name: 'Concentric Triple Resonance', scale: 0.22, dt: 0.004,  bodies: [{x:0.45,y:0,vx:0,vy:1.49},{x:-0.92,y:0,vx:0,vy:-1.28},{x:1.45,y:0,vx:0,vy:1.17}] }
+};
