@@ -10,7 +10,7 @@
   canvas { display: block; width: 100vw; height: 100vh; }
   #hud {
     position: absolute; bottom: 14px; left: 14px;
-    background: #0d1117; border: 1px solid #1e293b;
+    background: rgba(13, 17, 23, 0.85); border: 1px solid #1e293b;
     padding: 6px 12px; border-radius: 4px; font-size: 11px; color: #94a3b8;
   }
   #hud strong { color: #ff8c24; }
@@ -18,7 +18,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><strong>ORBIT 01 / 20</strong> — Fast Vector Mode (No Glow) • [H] Hide HUD • [Space] Pause • [R] Reset</div>
+<div id="hud"><strong>ORBIT 01 / 20</strong> — Hierarchical Epicyclic Ring • [G] Glow: ON (i9) • [H] Hide HUD • [Space] Pause • [R] Reset</div>
 
 <script>
 const canvas = document.getElementById('c');
@@ -29,9 +29,30 @@ window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.heigh
 
 let paused = false;
 let hudVisible = true;
-const TRAIL_LEN = 220;
+let glowMode = true; // Toggle [G] between i9 Glow & i3 Fast Vector Mode
+const TRAIL_LEN = 300;
 
-const COLORS = new Array('#ff7a1a', '#6d8cff', '#ffe8a3');
+const PALETTE = new Array(
+  { hex: '#ff7a1a', ribbon: '255, 122, 26' },
+  { hex: '#6d8cff', ribbon: '109, 140, 255' },
+  { hex: '#ffe8a3', ribbon: '255, 232, 163' }
+);
+
+const SPRITES = PALETTE.map(pal => {
+  const sc = document.createElement('canvas');
+  sc.width = 40; sc.height = 40;
+  const sctx = sc.getContext('2d');
+  const g = sctx.createRadialGradient(20, 20, 1, 20, 20, 18);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.25, pal.hex);
+  g.addColorStop(1, 'rgba(' + pal.ribbon + ', 0)');
+  sctx.fillStyle = g;
+  sctx.beginPath();
+  sctx.arc(20, 20, 18, 0, Math.PI * 2);
+  sctx.fill();
+  return sc;
+});
+
 let bodies = new Array();
 let trails = new Array(new Array(), new Array(), new Array());
 
@@ -74,10 +95,11 @@ function stepVerlet(dt) {
 }
 
 function resetOrbit() {
+  // Tuned tighter inner loop radius (x: 0.10, vy: 0.24) + 300-step trail
   bodies = new Array(
-    { m: 0.180000000000000, x: -1.150000000000000, y: 0.0, vx:  0.180000000000000, vy: -1.480000000000000, ax: 0.0, ay: 0.0 },
-    { m: 0.180000000000000, x:  1.150000000000000, y: 0.0, vx: -0.180000000000000, vy:  1.480000000000000, ax: 0.0, ay: 0.0 },
-    { m: 2.400000000000000, x:  0.140000000000000, y: 0.0, vx:  0.000000000000000, vy:  0.320000000000000, ax: 0.0, ay: 0.0 }
+    { m: 0.180000000000000, x: -1.120000000000000, y: 0.0, vx:  0.160000000000000, vy: -1.500000000000000, ax: 0.0, ay: 0.0 },
+    { m: 0.180000000000000, x:  1.120000000000000, y: 0.0, vx: -0.160000000000000, vy:  1.500000000000000, ax: 0.0, ay: 0.0 },
+    { m: 2.400000000000000, x:  0.100000000000000, y: 0.0, vx:  0.000000000000000, vy:  0.240000000000000, ax: 0.0, ay: 0.0 }
   );
   updateAcc();
   trails = new Array(new Array(), new Array(), new Array());
@@ -101,8 +123,15 @@ function advanceFrame() {
   }
 }
 
+function updateHudText() {
+  const modeLabel = glowMode ? 'ON (i9)' : 'OFF (i3 Fast)';
+  document.getElementById('hud').innerHTML =
+    '<strong>ORBIT 01 / 20</strong> — Hierarchical Epicyclic Ring • [G] Glow: ' + modeLabel + ' • [H] Hide HUD • [Space] Pause • [R] Reset';
+}
+
 window.onkeydown = e => {
   if (e.code === 'Space') { e.preventDefault(); paused = !paused; }
+  if (e.key === 'g' || e.key === 'G') { glowMode = !glowMode; updateHudText(); }
   if (e.key === 'h' || e.key === 'H') {
     hudVisible = !hudVisible;
     document.getElementById('hud').style.display = hudVisible ? 'block' : 'none';
@@ -116,31 +145,54 @@ function draw() {
   requestAnimationFrame(draw);
   if (!paused) advanceFrame();
 
+  ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, W, H);
 
   const cx = W * 0.5;
   const cy = H * 0.5;
-  const scale = Math.min(W, H) * 0.27;
-  ctx.lineWidth = 1.8;
+  const scale = Math.min(W, H) * 0.28;
 
-  for (let i = 0; i !== 3; i++) {
-    const pts = trails.at(i);
-    if (pts.length < 2) continue;
-
-    ctx.beginPath();
-    ctx.moveTo(cx + pts.at(0).x * scale, cy + pts.at(0).y * scale);
-    for (let k = 1; k !== pts.length; k++) {
-      ctx.lineTo(cx + pts.at(k).x * scale, cy + pts.at(k).y * scale);
+  if (glowMode) {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = 0; i !== 3; i++) {
+      const pts = trails.at(i);
+      if (pts.length < 2) continue;
+      const buckets = 8;
+      for (let b = 0; b !== buckets; b++) {
+        const s0 = Math.max(1, Math.floor((b / buckets) * pts.length));
+        const s1 = Math.floor(((b + 1) / buckets) * pts.length);
+        if (s1 <= s0) continue;
+        const ratio = (b + 1) / buckets;
+        ctx.beginPath();
+        ctx.moveTo(cx + pts.at(s0 - 1).x * scale, cy + pts.at(s0 - 1).y * scale);
+        for (let k = s0; k !== s1; k++) ctx.lineTo(cx + pts.at(k).x * scale, cy + pts.at(k).y * scale);
+        ctx.strokeStyle = 'rgba(' + PALETTE.at(i).ribbon + ',' + (ratio * ratio * 0.9).toFixed(2) + ')';
+        ctx.lineWidth = 0.6 + ratio * 2.2;
+        ctx.stroke();
+      }
+      const head = pts.at(-1);
+      ctx.drawImage(SPRITES.at(i), cx + head.x * scale - 20, cy + head.y * scale - 20);
     }
-    ctx.strokeStyle = COLORS.at(i);
-    ctx.stroke();
+  } else {
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i !== 3; i++) {
+      const pts = trails.at(i);
+      if (pts.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(cx + pts.at(0).x * scale, cy + pts.at(0).y * scale);
+      for (let k = 1; k !== pts.length; k++) ctx.lineTo(cx + pts.at(k).x * scale, cy + pts.at(k).y * scale);
+      ctx.strokeStyle = PALETTE.at(i).hex;
+      ctx.stroke();
 
-    const head = pts.at(-1);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(cx + head.x * scale, cy + head.y * scale, 3.5, 0, Math.PI * 2);
-    ctx.fill();
+      const head = pts.at(-1);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx + head.x * scale, cy + head.y * scale, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 }
 
@@ -148,3 +200,4 @@ draw();
 </script>
 </body>
 </html>
+
