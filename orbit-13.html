@@ -19,7 +19,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><strong>ORBIT 13 / 20</strong> — Lagrange Equilateral Ring (Exact RK4 Gravity) • [H] Hide HUD • [Space] Pause • [R] Reset</div>
+<div id="hud"><strong>ORBIT 13 / 20</strong> — Lagrange Equilateral Ring (Exact 120° RK4 Gravity) • [H] Hide HUD • [Space] Pause • [R] Reset</div>
 
 <script>
 const canvas = document.getElementById('c');
@@ -30,32 +30,46 @@ window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.heigh
 
 let paused = false;
 let hudVisible = true;
-const TRAIL_LEN = 230;
+const TRAIL_LEN = 180;
 
-// Colors ordered to match Row 3 Col 3: Amber (bottom-left), Blue (top), Cream-Gold (bottom-right)
 const PALETTE = new Array(
   { glow: '#ff7a1a', ribbon: '255, 122, 26' },
   { glow: '#6d8cff', ribbon: '109, 140, 255' },
   { glow: '#ffe8a3', ribbon: '255, 232, 163' }
 );
 
+const SPRITES = PALETTE.map(pal => {
+  const sc = document.createElement('canvas');
+  sc.width = 44; sc.height = 44;
+  const sctx = sc.getContext('2d');
+  const g = sctx.createRadialGradient(22, 22, 1, 22, 22, 20);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.24, pal.glow);
+  g.addColorStop(1, 'rgba(' + pal.ribbon + ', 0)');
+  sctx.fillStyle = g;
+  sctx.beginPath();
+  sctx.arc(22, 22, 20, 0, Math.PI * 2);
+  sctx.fill();
+  return sc;
+});
+
 let state = new Array();
 let trails = new Array(new Array(), new Array(), new Array());
 
-// Exact Lagrange Equilateral Triangle Solution (G = 1, m1 = m2 = m3 = 1, R = 1, omega = 1 / sqrt(sqrt(3)))
+// Exact 120-degree Lagrange Equilateral Solution: -90 deg (Top Blue), 30 deg (Bottom-Right Gold), 150 deg (Bottom-Left Amber)
 function resetOrbit() {
   const R = 1.0;
   const omega = 1.0 / Math.pow(3.0, 0.25);
-  // Angles set so heads align to Bottom-Left (145 deg), Top (-90 deg), Bottom-Right (30 deg)
-  const angles = new Array(
-    (145 * Math.PI) / 180,
+  const dt = 0.014;
+  const targetAngles = new Array(
+    (150 * Math.PI) / 180,
     (-90 * Math.PI) / 180,
     (30  * Math.PI) / 180
   );
 
   state = new Array();
   for (let i = 0; i !== 3; i++) {
-    const a = angles.at(i);
+    const a = targetAngles.at(i) - TRAIL_LEN * dt * omega;
     state.push({
       x: R * Math.cos(a),
       y: R * Math.sin(a),
@@ -65,16 +79,6 @@ function resetOrbit() {
   }
 
   trails = new Array(new Array(), new Array(), new Array());
-  // Rewind slightly so after pre-warming TRAIL_LEN steps, heads land right on the target vertices
-  const dt = 0.012;
-  for (let i = 0; i !== 3; i++) {
-    const a = angles.at(i) - TRAIL_LEN * dt * omega;
-    state.at(i).x = R * Math.cos(a);
-    state.at(i).y = R * Math.sin(a);
-    state.at(i).vx = -R * omega * Math.sin(a);
-    state.at(i).vy =  R * omega * Math.cos(a);
-  }
-
   for (let s = 0; s !== TRAIL_LEN; s++) {
     stepRK4(dt);
     recordTrail();
@@ -145,10 +149,29 @@ window.onkeydown = e => {
 
 resetOrbit();
 
+function drawBatchedRibbon(pts, ribbonRgb, cx, cy, scale) {
+  const buckets = 10;
+  const len = pts.length;
+  for (let b = 0; b !== buckets; b++) {
+    const start = Math.max(1, Math.floor((b / buckets) * len));
+    const end = Math.floor(((b + 1) / buckets) * len);
+    if (end <= start) continue;
+    const ratio = (b + 1) / buckets;
+    ctx.beginPath();
+    ctx.moveTo(cx + pts.at(start - 1).x * scale, cy + pts.at(start - 1).y * scale);
+    for (let k = start; k !== end; k++) {
+      ctx.lineTo(cx + pts.at(k).x * scale, cy + pts.at(k).y * scale);
+    }
+    ctx.strokeStyle = 'rgba(' + ribbonRgb + ',' + (ratio * ratio * 0.9).toFixed(3) + ')';
+    ctx.lineWidth = 0.6 + ratio * 2.4;
+    ctx.stroke();
+  }
+}
+
 function draw() {
   requestAnimationFrame(draw);
   if (!paused) {
-    stepRK4(0.012);
+    stepRK4(0.014);
     recordTrail();
   }
 
@@ -158,6 +181,7 @@ function draw() {
 
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
   const cx = W * 0.5;
   const cy = H * 0.5;
@@ -165,32 +189,10 @@ function draw() {
 
   for (let i = 0; i !== 3; i++) {
     const pts = trails.at(i);
-    const pal = PALETTE.at(i);
     if (pts.length < 2) continue;
-
-    for (let k = 1; k !== pts.length; k++) {
-      const ratio = k / pts.length;
-      const p0 = pts.at(k - 1);
-      const p1 = pts.at(k);
-      ctx.beginPath();
-      ctx.moveTo(cx + p0.x * scale, cy + p0.y * scale);
-      ctx.lineTo(cx + p1.x * scale, cy + p1.y * scale);
-      ctx.strokeStyle = 'rgba(' + pal.ribbon + ',' + (ratio * ratio * 0.92).toFixed(3) + ')';
-      ctx.lineWidth = 0.5 + ratio * 2.5;
-      ctx.stroke();
-    }
-
+    drawBatchedRibbon(pts, PALETTE.at(i).ribbon, cx, cy, scale);
     const head = pts.at(-1);
-    const hx = cx + head.x * scale;
-    const hy = cy + head.y * scale;
-    const aura = ctx.createRadialGradient(hx, hy, 1, hx, hy, 20);
-    aura.addColorStop(0, '#ffffff');
-    aura.addColorStop(0.22, pal.glow);
-    aura.addColorStop(1, 'rgba(' + pal.ribbon + ', 0)');
-    ctx.fillStyle = aura;
-    ctx.beginPath();
-    ctx.arc(hx, hy, 20, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.drawImage(SPRITES.at(i), cx + head.x * scale - 22, cy + head.y * scale - 22);
   }
 }
 
