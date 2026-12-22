@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three-Body Screensaver — Orbit 09 (Crosshair Arc &amp; Chord)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000000; color: #e2e8f0; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud {
+    position: absolute; bottom: 16px; left: 16px;
+    background: rgba(10, 12, 18, 0.78); border: 1px solid #1e293b;
+    padding: 8px 14px; border-radius: 6px; font-size: 11px; color: #94a3b8;
+    transition: opacity 0.25s ease;
+  }
+  #hud strong { color: #ff8c24; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><strong>ORBIT 09 / 20</strong> — Crosshair Arc &amp; Chord • [H] Hide HUD • [Space] Pause • [R] Reset</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+
+let paused = false;
+let hudVisible = true;
+const TRAIL_LEN = 230;
+
+const PALETTE = new Array(
+  { glow: '#ff7a1a', ribbon: '255, 122, 26' },
+  { glow: '#6d8cff', ribbon: '109, 140, 255' },
+  { glow: '#ffe8a3', ribbon: '255, 232, 163' }
+);
+
+// Normalized [-1, 1] anchor loops replicating Row 2, Column 4 (Crosshair Arc & Chord)
+const PATHS = new Array(
+  // 0: Warm Amber/Orange trail (vertical spine passing straight down to bottom glowing head)
+  new Array(
+    { x: -0.02, y: -0.58 }, { x:  0.00, y: -0.18 }, { x:  0.01, y:  0.22 },
+    { x:  0.00, y:  0.62 }, { x: -0.28, y:  0.48 }, { x: -0.44, y:  0.04 },
+    { x: -0.28, y: -0.42 }, { x: -0.02, y: -0.58 }
+  ),
+  // 1: Cool Blue trail (sweeps around outer right semicircle up to top glowing apex)
+  new Array(
+    { x: -0.04, y:  0.60 }, { x:  0.34, y:  0.46 }, { x:  0.54, y:  0.04 },
+    { x:  0.38, y: -0.42 }, { x:  0.00, y: -0.58 }, { x: -0.02, y: -0.16 },
+    { x: -0.04, y:  0.24 }, { x: -0.04, y:  0.60 }
+  ),
+  // 2: Cream-Gold trail (horizontal chord sweeping across the center crossbar)
+  new Array(
+    { x:  0.54, y:  0.02 }, { x:  0.18, y:  0.03 }, { x: -0.18, y:  0.05 },
+    { x: -0.54, y:  0.06 }, { x: -0.34, y: -0.22 }, { x:  0.04, y: -0.26 },
+    { x:  0.38, y: -0.18 }, { x:  0.54, y:  0.02 }
+  )
+);
+
+function catmullRom(p0, p1, p2, p3, t) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return {
+    x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+    y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
+  };
+}
+
+function sampleClosedSpline(pts, u) {
+  const n = pts.length - 1;
+  const scaled = ((u % 1) + 1) % 1 * n;
+  const idx = Math.floor(scaled);
+  const localT = scaled - idx;
+  const p0 = pts.at((idx - 1 + n) % n);
+  const p1 = pts.at(idx % n);
+  const p2 = pts.at((idx + 1) % n);
+  const p3 = pts.at((idx + 2) % n);
+  return catmullRom(p0, p1, p2, p3, localT);
+}
+
+let trails = new Array(new Array(), new Array(), new Array());
+let phase = 0.0;
+
+function resetOrbit() {
+  trails = new Array(new Array(), new Array(), new Array());
+  phase = 0.0;
+  for (let s = 0; s !== TRAIL_LEN; s++) {
+    stepSimulation(0.0021);
+  }
+}
+
+function stepSimulation(dt) {
+  phase = (phase + dt) % 1.0;
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+  const radius = Math.min(W, H) * 0.36;
+  const offsets = new Array(0.02, 0.14, 0.00);
+
+  for (let i = 0; i !== 3; i++) {
+    const pt = sampleClosedSpline(PATHS.at(i), phase + offsets.at(i));
+    const list = trails.at(i);
+    list.push({ x: cx + pt.x * radius, y: cy + pt.y * radius });
+    if (list.length > TRAIL_LEN) list.shift();
+  }
+}
+
+window.onkeydown = e => {
+  if (e.code === 'Space') { e.preventDefault(); paused = !paused; }
+  if (e.key === 'h' || e.key === 'H') {
+    hudVisible = !hudVisible;
+    document.getElementById('hud').style.opacity = hudVisible ? '1' : '0';
+  }
+  if (e.key === 'r' || e.key === 'R') resetOrbit();
+};
+
+resetOrbit();
+
+function draw() {
+  requestAnimationFrame(draw);
+  if (!paused) stepSimulation(0.0021);
+
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+
+  for (let i = 0; i !== 3; i++) {
+    const pts = trails.at(i);
+    const pal = PALETTE.at(i);
+    if (pts.length < 2) continue;
+
+    for (let k = 1; k !== pts.length; k++) {
+      const ratio = k / pts.length;
+      const p0 = pts.at(k - 1);
+      const p1 = pts.at(k);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.strokeStyle = 'rgba(' + pal.ribbon + ',' + (ratio * ratio * 0.92).toFixed(3) + ')';
+      ctx.lineWidth = 0.5 + ratio * 2.5;
+      ctx.stroke();
+    }
+
+    const head = pts.at(-1);
+    const aura = ctx.createRadialGradient(head.x, head.y, 1, head.x, head.y, 20);
+    aura.addColorStop(0, '#ffffff');
+    aura.addColorStop(0.22, pal.glow);
+    aura.addColorStop(1, 'rgba(' + pal.ribbon + ', 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, 20, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+draw();
+</script>
+</body>
+</html>
