@@ -30,7 +30,7 @@ window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.heigh
 
 let paused = false;
 let hudVisible = true;
-const TRAIL_LEN = 260;
+const TRAIL_LEN = 240;
 
 const PALETTE = new Array(
   { glow: '#ff7a1a', ribbon: '255, 122, 26' },
@@ -38,35 +38,47 @@ const PALETTE = new Array(
   { glow: '#ffe8a3', ribbon: '255, 232, 163' }
 );
 
+// Pre-render radial glow sprites once for 60/120 FPS speed
+const SPRITES = PALETTE.map(pal => {
+  const sc = document.createElement('canvas');
+  sc.width = 44; sc.height = 44;
+  const sctx = sc.getContext('2d');
+  const g = sctx.createRadialGradient(22, 22, 1, 22, 22, 20);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.24, pal.glow);
+  g.addColorStop(1, 'rgba(' + pal.ribbon + ', 0)');
+  sctx.fillStyle = g;
+  sctx.beginPath();
+  sctx.arc(22, 22, 20, 0, Math.PI * 2);
+  sctx.fill();
+  return sc;
+});
+
 let trails = new Array(new Array(), new Array(), new Array());
 let phase = 0.0;
 
+// Smooth periodic C-arc sweep (zero discontinuity on wrap)
 function sampleOrbit05(bodyIdx, u) {
-  // u in [0, 1): sweeps from top-left (-0.65 pi) counter-clockwise/clockwise through C-arc
-  const theta = -0.68 * Math.PI + u * 1.42 * Math.PI;
+  const sweep = 0.5 - 0.5 * Math.cos(u * 2.0 * Math.PI);
   if (bodyIdx === 1) {
-    // Cool Blue outer sweeping C-arc (head at top-left when u = 0)
-    const a = 0.74 * Math.PI - u * 1.42 * Math.PI;
+    const a = 0.72 * Math.PI - sweep * 1.40 * Math.PI;
     return { x: Math.cos(a) * 0.68, y: Math.sin(a) * 0.68 };
   }
-  // Inner Spirograph Chain (bodies 0 and 2 phase-shifted along the epicyclic coil)
-  const shift = bodyIdx === 0 ? 0.0 : -0.18;
-  const t = Math.max(0, Math.min(1, u + shift));
-  const carrierA = -0.68 * Math.PI + t * 1.38 * Math.PI;
-  const coilA = t * 18.0 * Math.PI;
-  const baseR = 0.34;
-  const loopR = 0.135;
+  const uShift = (u + (bodyIdx === 0 ? 0.0 : 0.08)) % 1.0;
+  const s2 = 0.5 - 0.5 * Math.cos(uShift * 2.0 * Math.PI);
+  const carrierA = -0.68 * Math.PI + s2 * 1.38 * Math.PI;
+  const coilA = s2 * 16.0 * Math.PI;
   return {
-    x: Math.cos(carrierA) * baseR + Math.cos(coilA) * loopR,
-    y: Math.sin(carrierA) * baseR + Math.sin(coilA) * loopR
+    x: Math.cos(carrierA) * 0.34 + Math.cos(coilA) * 0.13,
+    y: Math.sin(carrierA) * 0.34 + Math.sin(coilA) * 0.13
   };
 }
 
 function resetOrbit() {
   trails = new Array(new Array(), new Array(), new Array());
-  phase = 0.0;
+  phase = 0.18;
   for (let s = 0; s !== TRAIL_LEN; s++) {
-    stepSimulation(0.0032);
+    stepSimulation(0.0018);
   }
 }
 
@@ -95,9 +107,28 @@ window.onkeydown = e => {
 
 resetOrbit();
 
+function drawBatchedRibbon(pts, ribbonRgb) {
+  const buckets = 10;
+  const len = pts.length;
+  for (let b = 0; b !== buckets; b++) {
+    const start = Math.max(1, Math.floor((b / buckets) * len));
+    const end = Math.floor(((b + 1) / buckets) * len);
+    if (end <= start) continue;
+    const ratio = (b + 1) / buckets;
+    ctx.beginPath();
+    ctx.moveTo(pts.at(start - 1).x, pts.at(start - 1).y);
+    for (let k = start; k !== end; k++) {
+      ctx.lineTo(pts.at(k).x, pts.at(k).y);
+    }
+    ctx.strokeStyle = 'rgba(' + ribbonRgb + ',' + (ratio * ratio * 0.9).toFixed(3) + ')';
+    ctx.lineWidth = 0.6 + ratio * 2.4;
+    ctx.stroke();
+  }
+}
+
 function draw() {
   requestAnimationFrame(draw);
-  if (!paused) stepSimulation(0.0032);
+  if (!paused) stepSimulation(0.0018);
 
   ctx.globalCompositeOperation = 'source-over';
   ctx.fillStyle = '#000000';
@@ -105,36 +136,17 @@ function draw() {
 
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
   for (let i = 0; i !== 3; i++) {
     const pts = trails.at(i);
-    const pal = PALETTE.at(i);
     if (pts.length < 2) continue;
-
-    for (let k = 1; k !== pts.length; k++) {
-      const ratio = k / pts.length;
-      const p0 = pts.at(k - 1);
-      const p1 = pts.at(k);
-      ctx.beginPath();
-      ctx.moveTo(p0.x, p0.y);
-      ctx.lineTo(p1.x, p1.y);
-      ctx.strokeStyle = 'rgba(' + pal.ribbon + ',' + (ratio * ratio * 0.92).toFixed(3) + ')';
-      ctx.lineWidth = 0.5 + ratio * 2.4;
-      ctx.stroke();
-    }
-
+    drawBatchedRibbon(pts, PALETTE.at(i).ribbon);
     const head = pts.at(-1);
-    const aura = ctx.createRadialGradient(head.x, head.y, 1, head.x, head.y, 20);
-    aura.addColorStop(0, '#ffffff');
-    aura.addColorStop(0.22, pal.glow);
-    aura.addColorStop(1, 'rgba(' + pal.ribbon + ', 0)');
-    ctx.fillStyle = aura;
-    ctx.beginPath();
-    ctx.arc(head.x, head.y, 20, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.drawImage(SPRITES.at(i), head.x - 22, head.y - 22);
   }
 }
-
+ 
 draw();
 </script>
 </body>
