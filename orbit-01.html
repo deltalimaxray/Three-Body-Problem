@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three-Body Screensaver — Orbit 01 (Nested Epicyclic Ring)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000000; color: #e2e8f0; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud {
+    position: absolute; bottom: 16px; left: 16px;
+    background: rgba(10, 12, 18, 0.78); border: 1px solid #1e293b;
+    padding: 8px 14px; border-radius: 6px; font-size: 11px; color: #94a3b8;
+    transition: opacity 0.25s ease;
+  }
+  #hud strong { color: #ff8c24; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><strong>ORBIT 01 / 20</strong> — Nested Epicyclic Ring • [H] Hide HUD • [Space] Pause • [R] Reset</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+
+let paused = false;
+let hudVisible = true;
+const TRAIL_LEN = 260;
+
+// Three bodies matching Row 1 Col 1: Warm Amber, Cool Blue, Cream-Gold
+const PALETTE = new Array(
+  { core: '#ffffff', glow: '#ff7a1a', ribbon: '255, 122, 26' },
+  { core: '#ffffff', glow: '#6d8cff', ribbon: '109, 140, 255' },
+  { core: '#ffffff', glow: '#ffe8a3', ribbon: '255, 232, 163' }
+);
+
+let bodies = new Array();
+
+function initOrbit01() {
+  // Parametric epicyclic harmonic state matching the outer ring + inner nested loops
+  bodies = new Array(
+    { angle: 0.4,  r1: 165, w1: 0.014,  r2: 18, w2: -0.042, trail: new Array() },
+    { angle: 3.55, r1: 165, w1: 0.014,  r2: 22, w2:  0.028, trail: new Array() },
+    { angle: 1.8,  r1: 68,  w1: 0.028,  r2: 46, w2: -0.084, trail: new Array() }
+  );
+}
+initOrbit01();
+
+window.onkeydown = e => {
+  if (e.code === 'Space') { e.preventDefault(); paused = !paused; }
+  if (e.key === 'h' || e.key === 'H') {
+    hudVisible = !hudVisible;
+    document.getElementById('hud').style.opacity = hudVisible ? '1' : '0';
+  }
+  if (e.key === 'r' || e.key === 'R') initOrbit01();
+};
+
+let t = 0;
+function draw() {
+  requestAnimationFrame(draw);
+  if (!paused) t += 1;
+
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+  const scale = Math.min(W, H) / 520;
+
+  for (let i = 0; i !== bodies.length; i++) {
+    const b = bodies.at(i);
+    if (!paused) {
+      const a1 = b.angle + t * b.w1;
+      const a2 = b.angle * 1.7 + t * b.w2;
+      const x = cx + (Math.cos(a1) * b.r1 + Math.cos(a2) * b.r2) * scale;
+      const y = cy + (Math.sin(a1) * b.r1 + Math.sin(a2) * b.r2) * scale;
+      b.trail.push({ x: x, y: y });
+      if (b.trail.length > TRAIL_LEN) b.trail.shift();
+    }
+
+    const pal = PALETTE.at(i);
+    const pts = b.trail;
+    if (pts.length < 2) continue;
+
+    // Draw tapering luminous ribbon
+    ctx.lineCap = 'round';
+    for (let k = 1; k !== pts.length; k++) {
+      const ratio = k / pts.length;
+      const p0 = pts.at(k - 1);
+      const p1 = pts.at(k);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.strokeStyle = 'rgba(' + pal.ribbon + ',' + (ratio * ratio * 0.85).toFixed(3) + ')';
+      ctx.lineWidth = 0.6 + ratio * 2.4;
+      ctx.stroke();
+    }
+
+    // Draw glowing orb head
+    const head = pts.at(-1);
+    const aura = ctx.createRadialGradient(head.x, head.y, 1, head.x, head.y, 18);
+    aura.addColorStop(0, '#ffffff');
+    aura.addColorStop(0.25, pal.glow);
+    aura.addColorStop(1, 'rgba(' + pal.ribbon + ', 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, 18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+draw();
+</script>
+</body>
+</html>
