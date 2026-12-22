@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three-Body Orbital Screensavers — 20-Pattern Interactive Gallery</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #000000;
+    color: #f1f5f9;
+    font-family: 'Segoe UI', Tahoma, monospace;
+    padding: 22px 24px 32px 24px;
+    user-select: none;
+  }
+
+  header {
+    max-width: 1280px;
+    margin: 0 auto 18px auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 12px;
+    border-bottom: 1px solid #1e293b;
+    padding-bottom: 12px;
+  }
+  h1 {
+    font-size: 16px;
+    color: #ff8c24;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .sub {
+    font-size: 12px;
+    color: #94a3b8;
+  }
+
+  /* 5 Columns x 4 Rows Gallery Grid */
+  .grid {
+    max-width: 1280px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 14px;
+  }
+  @media (max-width: 1024px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 640px)  { .grid { grid-template-columns: repeat(2, 1fr); } }
+
+  a.card {
+    display: flex;
+    flex-direction: column;
+    background: #05070c;
+    border: 1px solid #1a2232;
+    border-radius: 8px;
+    overflow: hidden;
+    text-decoration: none;
+    color: inherit;
+    transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+  }
+  a.card:hover {
+    border-color: #ff8c24;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(255, 122, 26, 0.22);
+  }
+
+  .thumb-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: #000000;
+    overflow: hidden;
+  }
+  .thumb-wrap iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    pointer-events: none;
+  }
+
+  .meta {
+    padding: 8px 10px;
+    background: #0a0d14;
+    border-top: 1px solid #161d2b;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+  }
+  .num { color: #ff8c24; font-weight: bold; }
+  .name { color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 145px; }
+
+  footer {
+    max-width: 1280px;
+    margin: 24px auto 0 auto;
+    padding-top: 14px;
+    border-top: 1px solid #1e293b;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 11px;
+    color: #64748b;
+  }
+  footer strong { color: #94a3b8; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Three-Body Orbital Screensavers // 20-Pattern Collection</h1>
+  <div class="sub">Click any orbital tile to launch fullscreen • Inside any orbit: [H] Hide HUD • [Space] Pause • [R] Reset</div>
+</header>
+
+<div class="grid" id="gallery"></div>
+
+<footer>
+  <div><strong>Credits:</strong> Concept &amp; Curation by Lee Aras • HTML5 Canvas, RK4 Gravity Solvers &amp; Spline Synthesis co-developed with Gemini (Google AI)</div>
+  <div>20 Standalone Screensaver Modules (<code>orbit-01.html</code> &ndash; <code>orbit-20.html</code>)</div>
+</footer>
+
+<script>
+const ORBITS = new Array(
+  { file: 'orbit-01.html', num: '01', title: 'Nested Epicyclic Ring' },
+  { file: 'orbit-02.html', num: '02', title: 'Sweeping Cusp & Sling' },
+  { file: 'orbit-03.html', num: '03', title: 'Twisted Figure-8 Knot' },
+  { file: 'orbit-04.html', num: '04', title: '4-Point Star & Ring' },
+  { file: 'orbit-05.html', num: '05', title: 'C-Arc Spirograph Coil' },
+  { file: 'orbit-06.html', num: '06', title: 'Asymmetric Loop & Arc' },
+  { file: 'orbit-07.html', num: '07', title: 'Eccentric Oval & Loops' },
+  { file: 'orbit-08.html', num: '08', title: '3-Fold Pinwheel Vortex' },
+  { file: 'orbit-09.html', num: '09', title: 'Crosshair Arc & Chord' },
+  { file: 'orbit-10.html', num: '10', title: 'Moore-Crisci Figure-8' },
+  { file: 'orbit-11.html', num: '11', title: 'Tri-Node Slingshot' },
+  { file: 'orbit-12.html', num: '12', title: 'Double-Cusp Arc' },
+  { file: 'orbit-13.html', num: '13', title: 'Lagrange Triangle Ring' },
+  { file: 'orbit-14.html', num: '14', title: 'Braided Clover & Hook' },
+  { file: 'orbit-15.html', num: '15', title: 'Broucke-Hénon Cross' },
+  { file: 'orbit-16.html', num: '16', title: '6-Petal Rosette Halo' },
+  { file: 'orbit-17.html', num: '17', title: 'Twin-Lobe Butterfly' },
+  { file: 'orbit-18.html', num: '18', title: 'Interlocking Heart Ring' },
+  { file: 'orbit-19.html', num: '19', title: 'Yin-Yang S-Curve' },
+  { file: 'orbit-20.html', num: '20', title: 'Concentric Triple Ring' }
+);
+
+const gallery = document.getElementById('gallery');
+
+for (let i = 0; i !== ORBITS.length; i++) {
+  const item = ORBITS.at(i);
+  const link = document.createElement('a');
+  link.className = 'card';
+  link.href = item.file;
+  link.title = 'Launch ' + item.title + ' (' + item.file + ')';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'thumb-wrap';
+
+  const frame = document.createElement('iframe');
+  frame.src = item.file;
+  frame.loading = 'lazy';
+  frame.title = item.title;
+  wrap.appendChild(frame);
+
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+
+  const numSpan = document.createElement('span');
+  numSpan.className = 'num';
+  numSpan.textContent = '#' + item.num;
+
+  const nameSpan = document.createElement('span');
+  nameSpan.className = 'name';
+  nameSpan.textContent = item.title;
+
+  meta.appendChild(numSpan);
+  meta.appendChild(nameSpan);
+  link.appendChild(wrap);
+  link.appendChild(meta);
+  gallery.appendChild(link);
+}
+</script>
+</body>
+</html>
