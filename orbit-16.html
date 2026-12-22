@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three-Body Screensaver — Orbit 16 (6-Petal Rosette &amp; Outer Halo)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000000; color: #e2e8f0; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud {
+    position: absolute; bottom: 16px; left: 16px;
+    background: rgba(10, 12, 18, 0.78); border: 1px solid #1e293b;
+    padding: 8px 14px; border-radius: 6px; font-size: 11px; color: #94a3b8;
+    transition: opacity 0.25s ease;
+  }
+  #hud strong { color: #ff8c24; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><strong>ORBIT 16 / 20</strong> — 6-Petal Rosette &amp; Outer Halo • [H] Hide HUD • [Space] Pause • [R] Reset</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+
+let paused = false;
+let hudVisible = true;
+const TRAIL_LEN = 260;
+
+const PALETTE = new Array(
+  { glow: '#ff7a1a', ribbon: '255, 122, 26' },
+  { glow: '#6d8cff', ribbon: '109, 140, 255' },
+  { glow: '#ffe8a3', ribbon: '255, 232, 163' }
+);
+
+let trails = new Array(new Array(), new Array(), new Array());
+let phase = 0.0;
+
+// Replicates Row 4, Column 1: Counter-rotating outer amber/blue halo + 6-petal inner cream-gold rosette
+function sampleOrbit16(bodyIdx, u) {
+  const theta = u * 2.0 * Math.PI;
+  if (bodyIdx === 0) {
+    // Warm Amber outer ring (head positioned at right-center when phase = 0)
+    const a = theta + 0.06 * Math.PI;
+    const r = 0.56 + 0.02 * Math.cos(3 * a);
+    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+  }
+  if (bodyIdx === 1) {
+    // Cool Blue outer ring (head positioned at left-center opposite Amber)
+    const a = theta + 1.06 * Math.PI;
+    const r = 0.56 + 0.02 * Math.cos(3 * a);
+    return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+  }
+  // Cream-Gold 6-petal inner rosette (r = R0 + R1 * cos(6 * theta))
+  const rInner = 0.25 + 0.13 * Math.cos(6.0 * theta);
+  return {
+    x: Math.cos(theta) * rInner,
+    y: Math.sin(theta) * rInner
+  };
+}
+
+function resetOrbit() {
+  trails = new Array(new Array(), new Array(), new Array());
+  phase = 0.0;
+  for (let s = 0; s !== TRAIL_LEN; s++) {
+    stepSimulation(0.0028);
+  }
+}
+
+function stepSimulation(dt) {
+  phase = (phase + dt) % 1.0;
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+  const radius = Math.min(W, H) * 0.52;
+
+  for (let i = 0; i !== 3; i++) {
+    const pt = sampleOrbit16(i, phase);
+    const list = trails.at(i);
+    list.push({ x: cx + pt.x * radius, y: cy + pt.y * radius });
+    if (list.length > TRAIL_LEN) list.shift();
+  }
+}
+
+window.onkeydown = e => {
+  if (e.code === 'Space') { e.preventDefault(); paused = !paused; }
+  if (e.key === 'h' || e.key === 'H') {
+    hudVisible = !hudVisible;
+    document.getElementById('hud').style.opacity = hudVisible ? '1' : '0';
+  }
+  if (e.key === 'r' || e.key === 'R') resetOrbit();
+};
+
+resetOrbit();
+
+function draw() {
+  requestAnimationFrame(draw);
+  if (!paused) stepSimulation(0.0028);
+
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+
+  for (let i = 0; i !== 3; i++) {
+    const pts = trails.at(i);
+    const pal = PALETTE.at(i);
+    if (pts.length < 2) continue;
+
+    for (let k = 1; k !== pts.length; k++) {
+      const ratio = k / pts.length;
+      const p0 = pts.at(k - 1);
+      const p1 = pts.at(k);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.strokeStyle = 'rgba(' + pal.ribbon + ',' + (ratio * ratio * 0.92).toFixed(3) + ')';
+      ctx.lineWidth = 0.5 + ratio * 2.5;
+      ctx.stroke();
+    }
+
+    const head = pts.at(-1);
+    const aura = ctx.createRadialGradient(head.x, head.y, 1, head.x, head.y, 20);
+    aura.addColorStop(0, '#ffffff');
+    aura.addColorStop(0.22, pal.glow);
+    aura.addColorStop(1, 'rgba(' + pal.ribbon + ', 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, 20, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+draw();
+</script>
+</body>
+</html>
