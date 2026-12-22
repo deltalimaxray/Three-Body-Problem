@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three-Body Screensaver — Orbit 10 (Moore-Crisci Figure-8 RK4)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000000; color: #e2e8f0; font-family: 'Segoe UI', Tahoma, monospace; overflow: hidden; user-select: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud {
+    position: absolute; bottom: 16px; left: 16px;
+    background: rgba(10, 12, 18, 0.78); border: 1px solid #1e293b;
+    padding: 8px 14px; border-radius: 6px; font-size: 11px; color: #94a3b8;
+    transition: opacity 0.25s ease;
+  }
+  #hud strong { color: #ff8c24; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><strong>ORBIT 10 / 20</strong> — Moore-Crisci Figure-8 (Exact RK4 Gravity) • [H] Hide HUD • [Space] Pause • [R] Reset</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+
+let paused = false;
+let hudVisible = true;
+const TRAIL_LEN = 230;
+
+// Colors ordered to match Row 2 Col 5: Amber (right), Blue (left), Cream-Gold (center)
+const PALETTE = new Array(
+  { glow: '#ff7a1a', ribbon: '255, 122, 26' },
+  { glow: '#6d8cff', ribbon: '109, 140, 255' },
+  { glow: '#ffe8a3', ribbon: '255, 232, 163' }
+);
+
+let state = new Array();
+let trails = new Array(new Array(), new Array(), new Array());
+
+// Exact Chenciner & Montgomery / Moore Figure-8 Initial State (G = 1, m1 = m2 = m3 = 1)
+function resetOrbit() {
+  const vx3 = -0.93240737;
+  const vy3 = -0.86473146;
+  state = new Array(
+    { x:  0.97000436, y: -0.24308753, vx: -vx3 * 0.5, vy: -vy3 * 0.5 },
+    { x: -0.97000436, y:  0.24308753, vx: -vx3 * 0.5, vy: -vy3 * 0.5 },
+    { x:  0.0,        y:  0.0,        vx:  vx3,       vy:  vy3 }
+  );
+  trails = new Array(new Array(), new Array(), new Array());
+  // Pre-warm trail and advance slightly to match the reference framing
+  for (let s = 0; s !== TRAIL_LEN + 45; s++) {
+    stepRK4(0.008);
+    if (s >= 45) recordTrail();
+  }
+}
+
+function accelerations(pos) {
+  const acc = new Array({ ax: 0, ay: 0 }, { ax: 0, ay: 0 }, { ax: 0, ay: 0 });
+  for (let i = 0; i !== 3; i++) {
+    for (let j = i + 1; j !== 3; j++) {
+      const dx = pos.at(j).x - pos.at(i).x;
+      const dy = pos.at(j).y - pos.at(i).y;
+      const r2 = dx * dx + dy * dy + 1e-9;
+      const invR3 = 1.0 / (r2 * Math.sqrt(r2));
+      const fx = dx * invR3;
+      const fy = dy * invR3;
+      acc.at(i).ax += fx;
+      acc.at(i).ay += fy;
+      acc.at(j).ax -= fx;
+      acc.at(j).ay -= fy;
+    }
+  }
+  return acc;
+}
+
+function stepRK4(dt) {
+  const p0 = state.map(b => ({ x: b.x, y: b.y }));
+  const v0 = state.map(b => ({ vx: b.vx, vy: b.vy }));
+  const a0 = accelerations(p0);
+
+  const p1 = p0.map((p, i) => ({ x: p.x + v0.at(i).vx * dt * 0.5, y: p.y + v0.at(i).vy * dt * 0.5 }));
+  const v1 = v0.map((v, i) => ({ vx: v.vx + a0.at(i).ax * dt * 0.5, vy: v.vy + a0.at(i).ay * dt * 0.5 }));
+  const a1 = accelerations(p1);
+
+  const p2 = p0.map((p, i) => ({ x: p.x + v1.at(i).vx * dt * 0.5, y: p.y + v1.at(i).vy * dt * 0.5 }));
+  const v2 = v0.map((v, i) => ({ vx: v.vx + a1.at(i).ax * dt * 0.5, vy: v.vy + a1.at(i).ay * dt * 0.5 }));
+  const a2 = accelerations(p2);
+
+  const p3 = p0.map((p, i) => ({ x: p.x + v2.at(i).vx * dt, y: p.y + v2.at(i).vy * dt }));
+  const v3 = v0.map((v, i) => ({ vx: v.vx + a2.at(i).ax * dt, vy: v.vy + a2.at(i).ay * dt }));
+  const a3 = accelerations(p3);
+
+  for (let i = 0; i !== 3; i++) {
+    state.at(i).x += (dt / 6) * (v0.at(i).vx + 2 * v1.at(i).vx + 2 * v2.at(i).vx + v3.at(i).vx);
+    state.at(i).y += (dt / 6) * (v0.at(i).vy + 2 * v1.at(i).vy + 2 * v2.at(i).vy + v3.at(i).vy);
+    state.at(i).vx += (dt / 6) * (a0.at(i).ax + 2 * a1.at(i).ax + 2 * a2.at(i).ax + a3.at(i).ax);
+    state.at(i).vy += (dt / 6) * (a0.at(i).ay + 2 * a1.at(i).ay + 2 * a2.at(i).ay + a3.at(i).ay);
+  }
+}
+
+function recordTrail() {
+  for (let i = 0; i !== 3; i++) {
+    const b = state.at(i);
+    // Slight tilt (-0.12 rad) to match Row 2 Col 5 orientation
+    const tilt = -0.12;
+    const rx = b.x * Math.cos(tilt) - b.y * Math.sin(tilt);
+    const ry = b.x * Math.sin(tilt) + b.y * Math.cos(tilt);
+    const list = trails.at(i);
+    list.push({ x: rx, y: ry });
+    if (list.length > TRAIL_LEN) list.shift();
+  }
+}
+
+window.onkeydown = e => {
+  if (e.code === 'Space') { e.preventDefault(); paused = !paused; }
+  if (e.key === 'h' || e.key === 'H') {
+    hudVisible = !hudVisible;
+    document.getElementById('hud').style.opacity = hudVisible ? '1' : '0';
+  }
+  if (e.key === 'r' || e.key === 'R') resetOrbit();
+};
+
+resetOrbit();
+
+function draw() {
+  requestAnimationFrame(draw);
+  if (!paused) {
+    stepRK4(0.008);
+    recordTrail();
+  }
+
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+
+  const cx = W * 0.5;
+  const cy = H * 0.5;
+  const scale = Math.min(W, H) * 0.24;
+
+  for (let i = 0; i !== 3; i++) {
+    const pts = trails.at(i);
+    const pal = PALETTE.at(i);
+    if (pts.length < 2) continue;
+
+    for (let k = 1; k !== pts.length; k++) {
+      const ratio = k / pts.length;
+      const p0 = pts.at(k - 1);
+      const p1 = pts.at(k);
+      ctx.beginPath();
+      ctx.moveTo(cx + p0.x * scale, cy + p0.y * scale);
+      ctx.lineTo(cx + p1.x * scale, cy + p1.y * scale);
+      ctx.strokeStyle = 'rgba(' + pal.ribbon + ',' + (ratio * ratio * 0.92).toFixed(3) + ')';
+      ctx.lineWidth = 0.5 + ratio * 2.5;
+      ctx.stroke();
+    }
+
+    const head = pts.at(-1);
+    const hx = cx + head.x * scale;
+    const hy = cy + head.y * scale;
+    const aura = ctx.createRadialGradient(hx, hy, 1, hx, hy, 20);
+    aura.addColorStop(0, '#ffffff');
+    aura.addColorStop(0.22, pal.glow);
+    aura.addColorStop(1, 'rgba(' + pal.ribbon + ', 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 20, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+draw();
+</script>
+</body>
+</html>
