@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Omni-Directional Spherical Scroll Trainer (Geodesic Lattice)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #000000;
+    color: #cbd5e1;
+    font-family: 'Segoe UI', Tahoma, monospace;
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+
+  /* HUD Overlay */
+  .hud {
+    position: fixed;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+  .hud.hidden { opacity: 0; }
+
+  #hud-top {
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .panel {
+    background: rgba(5, 10, 18, 0.84);
+    border: 1px solid rgba(0, 229, 255, 0.28);
+    border-radius: 8px;
+    padding: 10px 14px;
+    backdrop-filter: blur(4px);
+    box-shadow: 0 0 24px rgba(0, 229, 255, 0.08);
+  }
+
+  .title {
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 0.08em;
+    color: #00f0ff;
+    text-transform: uppercase;
+  }
+  .sub {
+    font-size: 10px;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
+
+  .telemetry {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    gap: 4px 14px;
+    font-size: 11px;
+    font-family: monospace;
+  }
+  .lbl { color: #64748b; font-size: 9px; text-transform: uppercase; }
+  .val-cyan { color: #00f0ff; font-weight: bold; }
+  .val-yel  { color: #facc15; font-weight: bold; }
+  .val-blue { color: #6366f1; font-weight: bold; }
+
+  #hud-bottom {
+    bottom: 16px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .controls {
+    pointer-events: auto;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  button {
+    background: rgba(10, 18, 32, 0.9);
+    border: 1px solid rgba(0, 229, 255, 0.35);
+    color: #00f0ff;
+    font-family: monospace;
+    font-size: 11px;
+    padding: 6px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  button:hover {
+    background: rgba(0, 229, 255, 0.16);
+    border-color: #facc15;
+    color: #facc15;
+  }
+  button.active {
+    background: rgba(250, 204, 21, 0.18);
+    border-color: #facc15;
+    color: #facc15;
+  }
+
+  /* Center Reticle & Vector Ring */
+  #reticle {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 64px;
+    height: 64px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<!-- Center Omni-Scroll Reticle -->
+<svg id="reticle" viewBox="0 0 64 64">
+  <circle cx="32" cy="32" r="22" fill="none" stroke="rgba(0,240,255,0.28)" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="32" y1="4" x2="32" y2="14" stroke="#facc15" stroke-width="1.2"/>
+  <line x1="32" y1="50" x2="32" y2="60" stroke="#facc15" stroke-width="1.2"/>
+  <line x1="4" y1="32" x2="14" y2="32" stroke="#facc15" stroke-width="1.2"/>
+  <line x1="50" y1="32" x2="60" y2="32" stroke="#facc15" stroke-width="1.2"/>
+  <circle cx="32" cy="32" r="2.2" fill="#facc15"/>
+</svg>
+
+<!-- Top HUD -->
+<div class="hud" id="hud-top">
+  <div class="panel">
+    <div class="title">Omni-Sphere // 1-Way 360° Scroll Trainer</div>
+    <div class="sub">Drag, Touch-Swipe, Wheel, or Arrow Keys in Any Direction</div>
+  </div>
+
+  <div class="panel telemetry">
+    <div><div class="lbl">Bearing</div><div class="val-yel" id="t-bearing">000°</div></div>
+    <div><div class="lbl">Angular Speed</div><div class="val-cyan" id="t-speed">0.0 °/s</div></div>
+    <div><div class="lbl">Accumulated Arc</div><div class="val-blue" id="t-arc">0.00 rad</div></div>
+  </div>
+</div>
+
+<!-- Bottom HUD -->
+<div class="hud" id="hud-bottom">
+  <div class="panel">
+    <span class="lbl">Shortcuts:</span>
+    <span style="font-size:10px;color:#94a3b8;">[Drag / Wheel / WASD] Roll Sphere • [Space] Freeze • [D] Back-Fade • [R] Reset • [H] Hide HUD</span>
+  </div>
+
+  <div class="controls">
+    <button id="btn-back" class="active">BACK HEMISPHERE: DIM</button>
+    <button id="btn-drift">AUTO-ROLL: OFF</button>
+    <button id="btn-reset">RESET [R]</button>
+    <button id="btn-hide">HIDE HUD [H]</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { alpha: false });
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+
+// 3x3 Rotation Matrix representing current sphere orientation (true omni-directional, zero gimbal lock)
+let rotMat = [
+  1, 0, 0,
+  0, 1, 0,
+  0, 0, 1
+];
+
+let velX = 0; // angular velocity around Y (horizontal scroll)
+let velY = 0; // angular velocity around X (vertical scroll)
+let lastBearing = 0;
+let totalArc = 0;
+let paused = false;
+let dimBack = true;
+let autoDrift = false;
+let hudVisible = true;
+
+// Rotate matrix incrementally around world X and Y axes (like rolling a hamster ball from inside/outside)
+function applyIncrementalRotation(dYaw, dPitch) {
+  const cy = Math.cos(dYaw), sy = Math.sin(dYaw);
+  const cx = Math.cos(dPitch), sx = Math.sin(dPitch);
+
+  // R_y(dYaw)
+  const ry = [
+     cy, 0, sy,
+      0, 1,  0,
+    -sy, 0, cy
+  ];
+  // R_x(dPitch)
+  const rx = [
+    1,  0,   0,
+    0, cx, -sx,
+    0, sx,  cx
+  ];
+
+  // R_step = rx * ry
+  const step = mulMat3(rx, ry);
+  rotMat = mulMat3(step, rotMat);
+
+  const mag = Math.hypot(dYaw, dPitch);
+  if (mag > 1e-5) {
+    totalArc += mag;
+    lastBearing = ((Math.atan2(dYaw, -dPitch) * 180 / Math.PI) + 360) % 360;
+  }
+}
+
+function mulMat3(a, b) {
+  return [
+    a[0]*b[0] + a[1]*b[3] + a[2]*b[6], a[0]*b[1] + a[1]*b[4] + a[2]*b[7], a[0]*b[2] + a[1]*b[5] + a[2]*b[8],
+    a[3]*b[0] + a[4]*b[3] + a[5]*b[6], a[3]*b[1] + a[4]*b[4] + a[5]*b[7], a[3]*b[2] + a[4]*b[5] + a[5]*b[8],
+    a[6]*b[0] + a[7]*b[3] + a[8]*b[6], a[6]*b[1] + a[7]*b[4] + a[8]*b[7], a[6]*b[2] + a[7]*b[5] + a[8]*b[8]
+  ];
+}
+
+// Build Geodesic Circle Lattice matching the reference pattern (Cyan, Yellow, and Cobalt rings)
+const CIRCLES = [];
+const PHI = (1 + Math.sqrt(5)) / 2;
+
+function norm3(x, y, z) {
+  const l = Math.hypot(x, y, z) || 1;
+  return [x / l, y / l, z / l];
+}
+
+function addCircle(nx, ny, nz, angularRadius, colorFront, colorBack, width) {
+  const n = norm3(nx, ny, nz);
+  // Orthonormal basis (u, v) perpendicular to normal n
+  const ref = Math.abs(n[1]) < 0.9 ? [0, 1, 0] :;
+  const u = norm3(
+    ref[1]*n[2] - ref[2]*n[1],
+    ref[2]*n[0] - ref[0]*n[2],
+    ref[0]*n[1] - ref[1]*n[0]
+  );
+  const v = [
+    n[1]*u[2] - n[2]*u[1],
+    n[2]*u[0] - n[0]*u[2],
+    n[0]*u[1] - n[1]*u[0]
+  ];
+
+  const cosA = Math.cos(angularRadius);
+  const sinA = Math.sin(angularRadius);
+  const SEGMENTS = 96;
+  const pts = [];
+
+  for (let s = 0; s <= SEGMENTS; s++) {
+    const t = (s / SEGMENTS) * Math.PI * 2;
+    const ct = Math.cos(t), st = Math.sin(t);
+    pts.push([
+      n[0]*cosA + (u[0]*ct + v[0]*st)*sinA,
+      n[1]*cosA + (u[1]*ct + v[1]*st)*sinA,
+      n[2]*cosA + (u[2]*ct + v[2]*st)*sinA
+    ]);
+  }
+  CIRCLES.push({ pts, colorFront, colorBack, width });
+}
+
+// 1. Primary Icosahedral & Hexagonal Axes (12 vertices + 20 face centers)
+const ICO_VERTS = [
+  [0, 1, PHI], [0, -1, PHI], [0, 1, -PHI], [0, -1, -PHI],
+  [1, PHI, 0], [-1, PHI, 0], [1, -PHI, 0], [-1, -PHI, 0],
+  [PHI, 0, 1], [-PHI, 0, 1], [PHI, 0, -1], [-PHI, 0, -1]
+];
+
+// Great circles & concentric harmonic rings around the 12 icosahedral symmetry poles
+for (let i = 0; i < ICO_VERTS.length; i++) {
+  const [vx, vy, vz] = ICO_VERTS[i];
+  // Cyan great circles & major intersecting arcs
+  addCircle(vx, vy, vz, Math.PI / 2, '#00f0ff', 'rgba(0, 140, 160, 0.25)', 1.25);
+  addCircle(vx, vy, vz, Math.PI / 3, '#00d8f0', 'rgba(0, 120, 140, 0.20)', 1.0);
+  // Yellow sacred-geometry star rings (creates the 6-fold & 5-fold yellow vertex stars)
+  addCircle(vx, vy, vz, Math.PI / 5, '#facc15', 'rgba(160, 130, 10, 0.22)', 1.1);
+  addCircle(vx, vy, vz, 0.42 * Math.PI, 'rgba(234, 179, 8, 0.72)', 'rgba(130, 100, 10, 0.16)', 0.9);
+}
+
+// Orthogonal cardinal planes (horizontal equator + vertical meridians)
+addCircle(0, 1, 0, Math.PI / 2, '#facc15', 'rgba(160, 130, 10, 0.25)', 1.3);
+addCircle(1, 0, 0, Math.PI / 2, '#00f0ff', 'rgba(0, 140, 160, 0.25)', 1.3);
+addCircle(0, 0, 1, Math.PI / 2, '#4f46e5', 'rgba(79, 70, 229, 0.35)', 1.6);
+
+// Pointer / Touch Dragging (Omni-Directional)
+let dragging = false;
+let prevX = 0, prevY = 0;
+
+canvas.addEventListener('pointerdown', e => {
+  dragging = true;
+  prevX = e.clientX;
+  prevY = e.clientY;
+  velX = 0;
+  velY = 0;
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const dx = e.clientX - prevX;
+  const dy = e.clientY - prevY;
+  prevX = e.clientX;
+  prevY = e.clientY;
+
+  const sens = 0.0055;
+  velX = dx * sens;
+  velY = -dy * sens;
+  applyIncrementalRotation(velX, velY);
+});
+
+canvas.addEventListener('pointerup', e => {
+  dragging = false;
+  canvas.releasePointerCapture(e.pointerId);
+});
+
+// Trackpad / Mouse Wheel 2D Omni-Scroll
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const sens = 0.0022;
+  velX += -e.deltaX * sens;
+  velY +=  e.deltaY * sens;
+}, { passive: false });
+
+// Keyboard WASD / Arrow Keys
+const keysDown = {};
+window.addEventListener('keydown', e => {
+  keysDown[e.code] = true;
+  if (e.code === 'Space') { e.preventDefault(); paused = !paused; }
+  if (e.key === 'r' || e.key === 'R') resetSphere();
+  if (e.key === 'd' || e.key === 'D') toggleBackFade();
+  if (e.key === 'h' || e.key === 'H') toggleHud();
+});
+window.addEventListener('keyup', e => { keysDown[e.code] = false; });
+
+function resetSphere() {
+rotMat =;
+velX = 0;
+velY = 0;
+totalArc = 0;
+lastBearing = 0;
+}
+const btnBack  = document.getElementById('btn-back');
+const btnDrift = document.getElementById('btn-drift');
+const btnReset = document.getElementById('btn-reset');
+const btnHide  = document.getElementById('btn-hide');
+function toggleBackFade() {
+dimBack = !dimBack;
+btnBack.textContent = dimBack ? 'BACK HEMISPHERE: DIM' : 'BACK HEMISPHERE: FULL';
+btnBack.classList.toggle('active', dimBack);
+}
+function toggleHud() {
+hudVisible = !hudVisible;
+document.getElementById('hud-top').classList.toggle('hidden', !hudVisible);
+document.getElementById('hud-bottom').classList.toggle('hidden', !hudVisible);
+}
+btnBack.onclick = toggleBackFade;
+btnDrift.onclick = () => {
+autoDrift = !autoDrift;
+btnDrift.textContent = autoDrift ? 'AUTO-ROLL: ON' : 'AUTO-ROLL: OFF';
+btnDrift.classList.toggle('active', autoDrift);
+};
+btnReset.onclick = resetSphere;
+btnHide.onclick = toggleHud;
+// Render Loop
+const elBearing = document.getElementById('t-bearing');
+const elSpeed   = document.getElementById('t-speed');
+const elArc     = document.getElementById('t-arc');
+function render() {
+requestAnimationFrame(render);
+if (!paused) {
+const keyAccel = 0.0025;
+if (keysDown['ArrowLeft']  || keysDown['KeyA']) velX -= keyAccel;
+if (keysDown['ArrowRight'] || keysDown['KeyD']) velX += keyAccel;
+if (keysDown['ArrowUp']    || keysDown['KeyW']) velY += keyAccel;
+if (keysDown['ArrowDown']  || keysDown['KeyS']) velY -= keyAccel;
+if (autoDrift && !dragging) {
+velX = 0.0045;
+velY = 0.0028;
+}
+if (!dragging) {
+if (Math.hypot(velX, velY) > 1e-5) {
+applyIncrementalRotation(velX, velY);
+velX *= 0.94;
+velY *= 0.94;
+} else {
+velX = 0;
+velY = 0;
+}
+}
+}
+// Update HUD Telemetry
+if (hudVisible) {
+const degPerSec = (Math.hypot(velX, velY) * 60 * 180 / Math.PI);
+elBearing.textContent = String(Math.round(lastBearing)).padStart(3, '0') + '°';
+elSpeed.textContent   = degPerSec.toFixed(1) + ' °/s';
+elArc.textContent     = totalArc.toFixed(2) + ' rad';
+}
+// Clear Canvas
+ctx.fillStyle = '#000000';
+ctx.fillRect(0, 0, W, H);
+const cx = W * 0.5;
+const cy = H * 0.5;
+const R = Math.min(W, H) * 0.46;
+// Outer Cobalt-Blue Horizon Boundary Ring (matching reference border)
+ctx.beginPath();
+ctx.arc(cx, cy, R, 0, Math.PI * 2);
+ctx.strokeStyle = '#3b38f5';
+ctx.lineWidth = 2.0;
+ctx.stroke();
+// Clip interior to the hamster-ball sphere boundary
+ctx.save();
+ctx.beginPath();
+ctx.arc(cx, cy, R, 0, Math.PI * 2);
+ctx.clip();
+const m0 = rotMat[0], m1 = rotMat[1], m2 = rotMat[2];
+const m3 = rotMat[3], m4 = rotMat[4], m5 = rotMat[5];
+const m6 = rotMat[6], m7 = rotMat[7], m8 = rotMat[8];
+// Pass 1: Back hemisphere arcs (z < 0)
+for (let c = 0; c < CIRCLES.length; c++) {
+const circ = CIRCLES[c];
+const pts = circ.pts;
+ctx.beginPath();
+let drawing = false;
+for (let s = 0; s < pts.length; s++) {
+const p = pts[s];
+const z = m6p[0] + m7p[1] + m8p[2];
+if (z < 0) {
+const x = m0p[0] + m1p[1] + m2p[2];
+const y = m3p[0] + m4p[1] + m5*p[2];
+const sx = cx + x * R;
+const sy = cy - y * R;
+if (!drawing) { ctx.moveTo(sx, sy); drawing = true; }
+else { ctx.lineTo(sx, sy); }
+} else {
+drawing = false;
+}
+}
+ctx.strokeStyle = dimBack ? circ.colorBack : circ.colorFront;
+ctx.lineWidth = dimBack ? circ.width * 0.75 : circ.width;
+ctx.stroke();
+}
+// Pass 2: Front hemisphere arcs (z >= 0) crisp and luminous
+for (let c = 0; c < CIRCLES.length; c++) {
+const circ = CIRCLES[c];
+const pts = circ.pts;
+ctx.beginPath();
+let drawing = false;
+for (let s = 0; s < pts.length; s++) {
+const p = pts[s];
+const z = m6p[0] + m7p[1] + m8p[2];
+if (z >= -0.02) {
+const x = m0p[0] + m1p[1] + m2p[2];
+const y = m3p[0] + m4p[1] + m5*p[2];
+const sx = cx + x * R;
+const sy = cy - y * R;
+if (!drawing) { ctx.moveTo(sx, sy); drawing = true; }
+else { ctx.lineTo(sx, sy); }
+} else {
+drawing = false;
+}
+}
+ctx.strokeStyle = circ.colorFront;
+ctx.lineWidth = circ.width;
+ctx.stroke();
+}
+ctx.restore();
+}
+render();
+</script>
+</body>
+</html>
