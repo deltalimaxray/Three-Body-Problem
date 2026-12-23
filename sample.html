@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three-Body Problem Simulator &amp; Calculator (20 Presets)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #000000;
+    color: #e2e8f0;
+    font-family: 'Segoe UI', Tahoma, monospace;
+    overflow: hidden;
+    user-select: none;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+
+  #panel {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    width: 284px;
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    background: rgba(11, 15, 23, 0.94);
+    border: 1px solid #1e293b;
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 11px;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+  #panel.hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-12px);
+  }
+  #panel::-webkit-scrollbar { width: 4px; }
+  #panel::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 2px; }
+
+  .lcd {
+    background: #05080f;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    padding: 7px 9px;
+    margin-bottom: 8px;
+  }
+  .lcd-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #64748b;
+  }
+  .lcd-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: #ff8c24;
+    margin-top: 2px;
+  }
+
+  .keypad {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  button.key {
+    background: #131a29;
+    border: 1px solid #243047;
+    color: #cbd5e1;
+    border-radius: 4px;
+    padding: 6px 0;
+    font-size: 11px;
+    font-weight: bold;
+    font-family: monospace;
+    cursor: pointer;
+  }
+  button.key:hover { border-color: #ff8c24; color: #ffffff; }
+  button.key.active { background: #ff7a1a; border-color: #ffb377; color: #000000; }
+
+  .btn-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+  button.fn {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    color: #94a3b8;
+    border-radius: 4px;
+    padding: 5px 2px;
+    font-size: 10px;
+    font-family: monospace;
+    cursor: pointer;
+  }
+  button.fn:hover { border-color: #6d8cff; color: #ffffff; }
+  button.fn.on { border-color: #6d8cff; color: #6d8cff; background: rgba(109, 140, 255, 0.14); }
+
+  .sec-title {
+    font-size: 10px;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 6px 0 4px 0;
+    border-top: 1px solid #161e2e;
+    padding-top: 5px;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 6px;
+  }
+  .field {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #070b12;
+    border: 1px solid #161e2e;
+    border-radius: 4px;
+    padding: 3px 6px;
+  }
+  .field label { color: #94a3b8; font-size: 10px; }
+  .field input {
+    width: 66px;
+    background: transparent;
+    border: none;
+    color: #f8fafc;
+    font-family: monospace;
+    font-size: 10px;
+    text-align: right;
+    outline: none;
+  }
+
+  .body-card {
+    background: #070b12;
+    border: 1px solid #161e2e;
+    border-radius: 4px;
+    padding: 4px 6px;
+    margin-bottom: 4px;
+  }
+  .body-hdr {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    font-weight: bold;
+    margin-bottom: 3px;
+  }
+  .b-inputs {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 3px;
+  }
+  .b-inputs input {
+    width: 100%;
+    background: #0d131f;
+    border: 1px solid #1e293b;
+    border-radius: 3px;
+    color: #e2e8f0;
+    font-family: monospace;
+    font-size: 9px;
+    padding: 2px 3px;
+    text-align: right;
+  }
+
+  .hint {
+    margin-top: 6px;
+    font-size: 9px;
+    color: #64748b;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <div class="lcd">
+    <div class="lcd-top">
+      <span id="lcd-num">PRESET 01 / 20</span>
+      <span>LOCKED VERLET</span>
+    </div>
+    <div class="lcd-title" id="lcd-title">Sheaf Nested Loops</div>
+  </div>
+
+  <div class="keypad" id="keypad"></div>
+
+  <div class="btn-row">
+    <button class="fn" id="btn-pause">PAUSE</button>
+    <button class="fn" id="btn-glow">GLOW:OFF</button>
+    <button class="fn on" id="btn-center">CENTER</button>
+    <button class="fn" id="btn-reset">RESET</button>
+  </div>
+
+  <div class="sec-title">Constants &amp; Visualization</div>
+  <div class="grid-2">
+    <div class="field"><label>Gravity G</label><input type="number" id="inp-g" step="0.1" min="0.1" max="10" value="1"></div>
+    <div class="field"><label>Softening</label><input type="number" id="inp-soft" step="0.0001" min="0" value="0"></div>
+    <div class="field"><label>Trail Len</label><input type="number" id="inp-trail" step="20" min="10" max="1500" value="300"></div>
+    <div class="field"><label>Speed</label><input type="number" id="inp-speed" step="1" min="1" max="20" value="7"></div>
+  </div>
+
+  <div class="sec-title">Initial State (x, y, vx, vy, m)</div>
+  <div id="body-editors"></div>
+
+  <div class="hint">Drag to Pan • Scroll to Zoom • [H] Hide Panel • [Space] Pause</div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { alpha: false });
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+
+const PALETTE = new Array(
+  { name: 'Body 1', hex: '#ff7a1a', ribbon: '255, 122, 26' },
+  { name: 'Body 2', hex: '#6d8cff', ribbon: '109, 140, 255' },
+  { name: 'Body 3', hex: '#ffe8a3', ribbon: '255, 232, 163' }
+);
+
+const SPRITES = PALETTE.map(pal => {
+  const sc = document.createElement('canvas');
+  sc.width = 36; sc.height = 36;
+  const sctx = sc.getContext('2d');
+  const g = sctx.createRadialGradient(18, 18, 1, 18, 18, 16);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.28, pal.hex);
+  g.addColorStop(1, 'rgba(' + pal.ribbon + ', 0)');
+  sctx.fillStyle = g;
+  sctx.beginPath();
+  sctx.arc(18, 18, 16, 0, Math.PI * 2);
+  sctx.fill();
+  return sc;
+});
+
+const PRESETS = new Array(
+  { id: 1,  title: 'Sheaf Nested Loops',       zoom: 170, dt: 0.0015, trail: 340, collinear: [0.2009656237, 0.2431076328] },
+  { id: 2,  title: 'Butterfly I (Cusp)',       zoom: 190, dt: 0.0015, trail: 280, collinear: [0.3068934205, 0.1255067828] },
+  { id: 3,  title: 'Butterfly II (Twist-8)',   zoom: 190, dt: 0.0015, trail: 280, collinear: [0.3929553420, 0.0975792150] },
+  { id: 4,  title: 'Bumblebee Lattice',        zoom: 165, dt: 0.0015, trail: 340, collinear: [0.1842785065, 0.5871881951] },
+  { id: 5,  title: 'Spirograph Binary Coil',   zoom: 150, dt: 0.0012, trail: 320, bodies: [{x:-1.5,y:0,vx:0,vy:-0.28,m:1},{x:0.71,y:0,vx:0,vy:1.85,m:1},{x:0.79,y:0,vx:0,vy:-1.57,m:1}] },
+  { id: 6,  title: 'Moth I (Asymmetric)',      zoom: 175, dt: 0.0015, trail: 300, collinear: [0.4644451728, 0.3960600146] },
+  { id: 7,  title: 'Moth II (Dual Oval)',      zoom: 175, dt: 0.0015, trail: 300, collinear: [0.4391659233, 0.4529676450] },
+  { id: 8,  title: '3-Fold Pinwheel Vortex',   zoom: 170, dt: 0.0018, trail: 260, radial3: [0.28, 0.62] },
+  { id: 9,  title: 'Moth III (Crosshair)',     zoom: 180, dt: 0.0015, trail: 290, collinear: [0.3834435348, 0.3773636932] },
+  { id: 10, title: 'Moore-Crisci Figure-8',    zoom: 195, dt: 0.0020, trail: 260, collinear: [0.3471110000, 0.5327280000] },
+  { id: 11, title: 'Goggles Tri-Slingshot',    zoom: 220, dt: 0.0012, trail: 260, collinear: [0.0833000718, 0.1278892555] },
+  { id: 12, title: 'Butterfly III (Cusps)',    zoom: 185, dt: 0.0015, trail: 280, collinear: [0.4059155671, 0.2301631260] },
+  { id: 13, title: 'Lagrange Triangle Ring',   zoom: 180, dt: 0.0025, trail: 210, radial3: [0.0, 0.75983568565] },
+  { id: 14, title: 'Butterfly IV (Braided)',   zoom: 190, dt: 0.0015, trail: 280, collinear: [0.3501121426, 0.0793394750] },
+  { id: 15, title: 'Broucke A2 Criss-Cross',   zoom: 110, dt: 0.0012, trail: 280, bodies: [{x:-0.989262,y:0,vx:0,vy:1.916924,m:1},{x:2.209638,y:0,vx:0,vy:0.191027,m:1},{x:-1.220376,y:0,vx:0,vy:-2.107951,m:1}] },
+  { id: 16, title: '6-Petal Rosette Halo',     zoom: 145, dt: 0.0012, trail: 320, bodies: [{x:-0.35,y:0,vx:0,vy:-1.22,m:1},{x:0.35,y:0,vx:0,vy:1.22,m:1},{x:1.45,y:0,vx:0,vy:-0.78,m:1}] },
+  { id: 17, title: 'Dragonfly Twin-Lobe',      zoom: 175, dt: 0.0015, trail: 320, collinear: [0.0805842878, 0.5888360899] },
+  { id: 18, title: 'Sugar-Heart Ellipse',      zoom: 180, dt: 0.0015, trail: 290, collinear: [0.4168222634, 0.3303333071] },
+  { id: 19, title: 'Yin-Yang S-Curve',         zoom: 175, dt: 0.0015, trail: 290, collinear: [0.5139380549, 0.3047360038] },
+  { id: 20, title: 'Concentric Triple Ring',   zoom: 145, dt: 0.0015, trail: 300, bodies: [{x:0.45,y:0,vx:0,vy:1.49,m:1},{x:-0.92,y:0,vx:0,vy:-1.28,m:1},{x:1.45,y:0,vx:0,vy:1.17,m:1}] }
+);
+
+let currentIdx = 0;
+let paused = false;
+let glowMode = false;
+let autoCenter = true;
+let panelVisible = true;
+
+let G = 1.0;
+let softening = 0.0;
+let trailLen = 300;
+let subSteps = 7;
+let dtStep = 0.0015;
+
+let camX = 0;
+let camY = 0;
+let camZoom = 180;
+let dragging = false;
+let lastMouseX = 0;
+let lastMouseY = 0;
+
+let bodies = new Array();
+let trails = new Array(new Array(), new Array(), new Array());
+
+function buildPresetBodies(cfg) {
+  const vScale = Math.sqrt(Math.max(0.1, G));
+  if (cfg.bodies) {
+    return cfg.bodies.map(b => ({ x: b.x, y: b.y, vx: b.vx * vScale, vy: b.vy * vScale, m: b.m, ax: 0, ay: 0 }));
+  }
+  if (cfg.collinear) {
+    const vx = cfg.collinear.at(0) * vScale;
+    const vy = cfg.collinear.at(1) * vScale;
+    return new Array(
+      { x: -1.0, y: 0.0, vx: vx,        vy: vy,        m: 1.0, ax: 0, ay: 0 },
+      { x:  1.0, y: 0.0, vx: vx,        vy: vy,        m: 1.0, ax: 0, ay: 0 },
+{ x:  0.0, y: 0.0, vx: -2.0 * vx, vy: -2.0 * vy, m: 1.0, ax: 0, ay: 0 }
+);
+}
+const vr = cfg.radial3.at(0) * vScale;
+const vt = cfg.radial3.at(1) * vScale;
+const angles = new Array((150 * Math.PI) / 180, (-90 * Math.PI) / 180, (30 * Math.PI) / 180);
+return angles.map(a => ({
+x: Math.cos(a),
+y: Math.sin(a),
+vx: vr * Math.cos(a) - vt * Math.sin(a),
+vy: vr * Math.sin(a) + vt * Math.cos(a),
+m: 1.0,
+ax: 0,
+ay: 0
+}));
+}
+function updateAcc() {
+for (let i = 0; i !== 3; i++) {
+bodies.at(i).ax = 0;
+bodies.at(i).ay = 0;
+}
+const eps2 = softening * softening + 1e-12;
+for (let i = 0; i !== 3; i++) {
+for (let j = i + 1; j !== 3; j++) {
+const bi = bodies.at(i);
+const bj = bodies.at(j);
+const dx = bj.x - bi.x;
+const dy = bj.y - bi.y;
+const r2 = dx * dx + dy * dy + eps2;
+const invR3 = G / (r2 * Math.sqrt(r2));
+const fx = dx * invR3;
+const fy = dy * invR3;
+bi.ax += fx * bj.m; bi.ay += fy * bj.m;
+bj.ax -= fx * bi.m; bj.ay -= fy * bi.m;
+}
+}
+}
+function stepVerlet(dt) {
+const half = 0.5 * dt;
+for (let i = 0; i !== 3; i++) {
+const b = bodies.at(i);
+b.vx += b.ax * half;
+b.vy += b.ay * half;
+b.x  += b.vx * dt;
+b.y  += b.vy * dt;
+}
+updateAcc();
+for (let i = 0; i !== 3; i++) {
+const b = bodies.at(i);
+b.vx += b.ax * half;
+b.vy += b.ay * half;
+}
+}
+function advanceFrame() {
+const gRoot = Math.sqrt(Math.max(0.1, G));
+const safeDt = dtStep / gRoot;
+const scaledSub = Math.min(45, Math.round(subSteps * gRoot));
+for (let s = 0; s !== scaledSub; s++) {
+stepVerlet(safeDt);
+}
+for (let i = 0; i !== 3; i++) {
+const b = bodies.at(i);
+trails.at(i).push({ x: b.x, y: b.y });
+while (trails.at(i).length > trailLen) trails.at(i).shift();
+}
+}
+const bodyEditors = document.getElementById('body-editors');
+const inputRefs = new Array();
+for (let i = 0; i !== 3; i++) {
+const card = document.createElement('div');
+card.className = 'body-card';
+const hdr = document.createElement('div');
+hdr.className = 'body-hdr';
+hdr.style.color = PALETTE.at(i).hex;
+hdr.innerHTML = '' + PALETTE.at(i).name + 'x / y / vx / vy / m';
+const row = document.createElement('div');
+row.className = 'b-inputs';
+const fields = new Array('x', 'y', 'vx', 'vy', 'm');
+const rowInputs = {};
+for (let f = 0; f !== fields.length; f++) {
+const inp = document.createElement('input');
+inp.type = 'number';
+inp.step = '0.01';
+inp.onchange = applyCustomState;
+row.appendChild(inp);
+rowInputs[fields.at(f)] = inp;
+}
+card.appendChild(hdr);
+card.appendChild(row);
+bodyEditors.appendChild(card);
+inputRefs.push(rowInputs);
+}
+function syncInputsFromBodies(srcBodies) {
+for (let i = 0; i !== 3; i++) {
+const b = srcBodies.at(i);
+const ref = inputRefs.at(i);
+ref.x.value  = b.x.toFixed(4);
+ref.y.value  = b.y.toFixed(4);
+ref.vx.value = b.vx.toFixed(6);
+ref.vy.value = b.vy.toFixed(6);
+ref.m.value  = b.m.toFixed(2);
+}
+}
+function applyCustomState() {
+G = Math.max(0.1, Math.min(10, Number(document.getElementById('inp-g').value) || 1.0));
+softening = Math.max(0, Number(document.getElementById('inp-soft').value) || 0);
+trailLen = Math.max(10, Math.min(1500, Number(document.getElementById('inp-trail').value) || 300));
+subSteps = Math.max(1, Math.min(20, Number(document.getElementById('inp-speed').value) || 7));
+bodies = new Array();
+for (let i = 0; i !== 3; i++) {
+const ref = inputRefs.at(i);
+bodies.push({
+x:  Number(ref.x.value) || 0,
+y:  Number(ref.y.value) || 0,
+vx: Number(ref.vx.value) || 0,
+vy: Number(ref.vy.value) || 0,
+m:  Math.max(0.01, Number(ref.m.value) || 1),
+ax: 0, ay: 0
+});
+}
+updateAcc();
+trails = new Array(new Array(), new Array(), new Array());
+for (let s = 0; s !== trailLen; s++) advanceFrame();
+}
+document.getElementById('inp-g').onchange = () => {
+G = Math.max(0.1, Math.min(10, Number(document.getElementById('inp-g').value) || 1.0));
+document.getElementById('inp-g').value = G;
+selectPreset(currentIdx, true);
+};
+document.getElementById('inp-soft').onchange = applyCustomState;
+document.getElementById('inp-trail').onchange = () => {
+trailLen = Math.max(10, Math.min(1500, Number(document.getElementById('inp-trail').value) || 300));
+};
+document.getElementById('inp-speed').onchange = () => {
+subSteps = Math.max(1, Math.min(20, Number(document.getElementById('inp-speed').value) || 7));
+};
+function selectPreset(idx, keepG) {
+currentIdx = ((idx % PRESETS.length) + PRESETS.length) % PRESETS.length;
+const cfg = PRESETS.at(currentIdx);
+if (!keepG) {
+G = 1.0;
+document.getElementById('inp-g').value = G;
+}
+softening = 0.0;
+trailLen = cfg.trail;
+dtStep = cfg.dt;
+camZoom = cfg.zoom;
+camX = 0;
+camY = 0;
+document.getElementById('inp-soft').value = softening;
+document.getElementById('inp-trail').value = trailLen;
+const initBodies = buildPresetBodies(cfg);
+syncInputsFromBodies(initBodies);
+bodies = initBodies;
+updateAcc();
+trails = new Array(new Array(), new Array(), new Array());
+for (let s = 0; s !== trailLen; s++) advanceFrame();
+document.getElementById('lcd-num').textContent = 'PRESET ' + String(cfg.id).padStart(2, '0') + ' / 20';
+document.getElementById('lcd-title').textContent = cfg.title;
+const keys = document.querySelectorAll('button.key');
+for (let k = 0; k !== keys.length; k++) keys[k].classList.toggle('active', k === currentIdx);
+}
+const keypad = document.getElementById('keypad');
+for (let i = 0; i !== PRESETS.length; i++) {
+const btn = document.createElement('button');
+btn.className = 'key';
+btn.textContent = String(PRESETS.at(i).id).padStart(2, '0');
+btn.title = PRESETS.at(i).title;
+btn.onclick = () => selectPreset(i, false);
+keypad.appendChild(btn);
+}
+const btnPause  = document.getElementById('btn-pause');
+const btnGlow   = document.getElementById('btn-glow');
+const btnCenter = document.getElementById('btn-center');
+const btnReset  = document.getElementById('btn-reset');
+btnPause.onclick = () => {
+paused = !paused;
+btnPause.textContent = paused ? 'PLAY' : 'PAUSE';
+btnPause.classList.toggle('on', paused);
+};
+btnGlow.onclick = () => {
+glowMode = !glowMode;
+btnGlow.textContent = glowMode ? 'GLOW:ON' : 'GLOW:OFF';
+btnGlow.classList.toggle('on', glowMode);
+};
+btnCenter.onclick = () => {
+autoCenter = !autoCenter;
+btnCenter.classList.toggle('on', autoCenter);
+};
+btnReset.onclick = () => selectPreset(currentIdx, false);
+canvas.onmousedown = e => { dragging = true; lastMouseX = e.clientX; lastMouseY = e.clientY; };
+window.onmouseup = () => { dragging = false; };
+window.onmousemove = e => {
+if (!dragging) return;
+autoCenter = false;
+btnCenter.classList.remove('on');
+camX += e.clientX - lastMouseX;
+camY += e.clientY - lastMouseY;
+lastMouseX = e.clientX;
+lastMouseY = e.clientY;
+};
+canvas.onwheel = e => {
+e.preventDefault();
+const factor = e.deltaY < 0 ? 1.12 : 0.89;
+camZoom = Math.max(20, Math.min(1200, camZoom * factor));
+};
+window.onkeydown = e => {
+if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+if (e.code === 'Space') { e.preventDefault(); btnPause.click(); }
+if (e.key === 'g' || e.key === 'G') btnGlow.click();
+if (e.key === 'r' || e.key === 'R') selectPreset(currentIdx, false);
+if (e.key === 'h' || e.key === 'H') {
+panelVisible = !panelVisible;
+document.getElementById('panel').classList.toggle('hidden', !panelVisible);
+}
+if (e.key === 'ArrowRight') selectPreset(currentIdx + 1, false);
+if (e.key === 'ArrowLeft')  selectPreset(currentIdx - 1, false);
+};
+selectPreset(0, false);
+function draw() {
+requestAnimationFrame(draw);
+if (!paused) advanceFrame();
+if (autoCenter) {
+let cxm = 0, cym = 0, tm = 0;
+for (let i = 0; i !== 3; i++) {
+cxm += bodies.at(i).x * bodies.at(i).m;
+cym += bodies.at(i).y * bodies.at(i).m;
+tm  += bodies.at(i).m;
+}
+camX = -(cxm / tm) * camZoom;
+camY = -(cym / tm) * camZoom;
+}
+ctx.globalCompositeOperation = 'source-over';
+ctx.fillStyle = '#000000';
+ctx.fillRect(0, 0, W, H);
+const ox = W * 0.5 + camX;
+const oy = H * 0.5 + camY;
+if (glowMode) {
+ctx.globalCompositeOperation = 'lighter';
+ctx.lineCap = 'round';
+ctx.lineJoin = 'round';
+for (let i = 0; i !== 3; i++) {
+const pts = trails.at(i);
+if (pts.length < 2) continue;
+const buckets = 8;
+for (let b = 0; b !== buckets; b++) {
+const s0 = Math.max(1, Math.floor((b / buckets) * pts.length));
+const s1 = Math.floor(((b + 1) / buckets) * pts.length);
+if (s1 <= s0) continue;
+const ratio = (b + 1) / buckets;
+ctx.beginPath();
+ctx.moveTo(ox + pts.at(s0 - 1).x * camZoom, oy + pts.at(s0 - 1).y * camZoom);
+for (let k = s0; k !== s1; k++) ctx.lineTo(ox + pts.at(k).x * camZoom, oy + pts.at(k).y * camZoom);
+ctx.strokeStyle = 'rgba(' + PALETTE.at(i).ribbon + ',' + (ratio * ratio * 0.9).toFixed(2) + ')';
+ctx.lineWidth = 0.6 + ratio * 2.2;
+ctx.stroke();
+}
+const head = pts.at(-1);
+ctx.drawImage(SPRITES.at(i), ox + head.x * camZoom - 18, oy + head.y * camZoom - 18);
+}
+} else {
+ctx.lineWidth = 1.6;
+for (let i = 0; i !== 3; i++) {
+const pts = trails.at(i);
+if (pts.length < 2) continue;
+ctx.beginPath();
+ctx.moveTo(ox + pts.at(0).x * camZoom, oy + pts.at(0).y * camZoom);
+for (let k = 1; k !== pts.length; k++) ctx.lineTo(ox + pts.at(k).x * camZoom, oy + pts.at(k).y * camZoom);
+ctx.strokeStyle = PALETTE.at(i).hex;
+ctx.stroke();
+const head = pts.at(-1);
+ctx.fillStyle = '#ffffff';
+ctx.beginPath();
+ctx.arc(ox + head.x * camZoom, oy + head.y * camZoom, 3.2, 0, Math.PI * 2);
+ctx.fill();
+}
+}
+}
+draw();
+</script>
+</body>
+</html>
