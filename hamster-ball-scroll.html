@@ -24,7 +24,6 @@
   }
   canvas:active { cursor: grabbing; }
 
-  /* HUD Overlay */
   .hud {
     position: fixed;
     pointer-events: none;
@@ -43,11 +42,10 @@
   }
 
   .panel {
-    background: rgba(5, 10, 18, 0.84);
+    background: rgba(5, 10, 18, 0.86);
     border: 1px solid rgba(0, 229, 255, 0.28);
     border-radius: 8px;
     padding: 10px 14px;
-    backdrop-filter: blur(4px);
     box-shadow: 0 0 24px rgba(0, 229, 255, 0.08);
   }
 
@@ -94,7 +92,7 @@
     flex-wrap: wrap;
   }
   button {
-    background: rgba(10, 18, 32, 0.9);
+    background: rgba(10, 18, 32, 0.92);
     border: 1px solid rgba(0, 229, 255, 0.35);
     color: #00f0ff;
     font-family: monospace;
@@ -115,7 +113,6 @@
     color: #facc15;
   }
 
-  /* Center Reticle & Vector Ring */
   #reticle {
     position: fixed;
     top: 50%;
@@ -131,7 +128,6 @@
 
 <canvas id="c"></canvas>
 
-<!-- Center Omni-Scroll Reticle -->
 <svg id="reticle" viewBox="0 0 64 64">
   <circle cx="32" cy="32" r="22" fill="none" stroke="rgba(0,240,255,0.28)" stroke-width="1" stroke-dasharray="3 3"/>
   <line x1="32" y1="4" x2="32" y2="14" stroke="#facc15" stroke-width="1.2"/>
@@ -141,7 +137,6 @@
   <circle cx="32" cy="32" r="2.2" fill="#facc15"/>
 </svg>
 
-<!-- Top HUD -->
 <div class="hud" id="hud-top">
   <div class="panel">
     <div class="title">Omni-Sphere // 1-Way 360° Scroll Trainer</div>
@@ -155,7 +150,6 @@
   </div>
 </div>
 
-<!-- Bottom HUD -->
 <div class="hud" id="hud-bottom">
   <div class="panel">
     <span class="lbl">Shortcuts:</span>
@@ -177,15 +171,14 @@ let W = canvas.width = window.innerWidth;
 let H = canvas.height = window.innerHeight;
 window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
 
-// 3x3 Rotation Matrix representing current sphere orientation (true omni-directional, zero gimbal lock)
-let rotMat = [
+let rotMat = new Array(
   1, 0, 0,
   0, 1, 0,
   0, 0, 1
-];
+);
 
-let velX = 0; // angular velocity around Y (horizontal scroll)
-let velY = 0; // angular velocity around X (vertical scroll)
+let velX = 0;
+let velY = 0;
 let lastBearing = 0;
 let totalArc = 0;
 let paused = false;
@@ -193,25 +186,37 @@ let dimBack = true;
 let autoDrift = false;
 let hudVisible = true;
 
-// Rotate matrix incrementally around world X and Y axes (like rolling a hamster ball from inside/outside)
+function mulMat3(a, b) {
+  return new Array(
+    a.at(0)*b.at(0) + a.at(1)*b.at(3) + a.at(2)*b.at(6),
+    a.at(0)*b.at(1) + a.at(1)*b.at(4) + a.at(2)*b.at(7),
+    a.at(0)*b.at(2) + a.at(1)*b.at(5) + a.at(2)*b.at(8),
+
+    a.at(3)*b.at(0) + a.at(4)*b.at(3) + a.at(5)*b.at(6),
+    a.at(3)*b.at(1) + a.at(4)*b.at(4) + a.at(5)*b.at(7),
+    a.at(3)*b.at(2) + a.at(4)*b.at(5) + a.at(5)*b.at(8),
+
+    a.at(6)*b.at(0) + a.at(7)*b.at(3) + a.at(8)*b.at(6),
+    a.at(6)*b.at(1) + a.at(7)*b.at(4) + a.at(8)*b.at(7),
+    a.at(6)*b.at(2) + a.at(7)*b.at(5) + a.at(8)*b.at(8)
+  );
+}
+
 function applyIncrementalRotation(dYaw, dPitch) {
   const cy = Math.cos(dYaw), sy = Math.sin(dYaw);
   const cx = Math.cos(dPitch), sx = Math.sin(dPitch);
 
-  // R_y(dYaw)
-  const ry = [
+  const ry = new Array(
      cy, 0, sy,
       0, 1,  0,
     -sy, 0, cy
-  ];
-  // R_x(dPitch)
-  const rx = [
+  );
+  const rx = new Array(
     1,  0,   0,
     0, cx, -sx,
     0, sx,  cx
-  ];
+  );
 
-  // R_step = rx * ry
   const step = mulMat3(rx, ry);
   rotMat = mulMat3(step, rotMat);
 
@@ -222,79 +227,64 @@ function applyIncrementalRotation(dYaw, dPitch) {
   }
 }
 
-function mulMat3(a, b) {
-  return [
-    a[0]*b[0] + a[1]*b[3] + a[2]*b[6], a[0]*b[1] + a[1]*b[4] + a[2]*b[7], a[0]*b[2] + a[1]*b[5] + a[2]*b[8],
-    a[3]*b[0] + a[4]*b[3] + a[5]*b[6], a[3]*b[1] + a[4]*b[4] + a[5]*b[7], a[3]*b[2] + a[4]*b[5] + a[5]*b[8],
-    a[6]*b[0] + a[7]*b[3] + a[8]*b[6], a[6]*b[1] + a[7]*b[4] + a[8]*b[7], a[6]*b[2] + a[7]*b[5] + a[8]*b[8]
-  ];
-}
-
-// Build Geodesic Circle Lattice matching the reference pattern (Cyan, Yellow, and Cobalt rings)
-const CIRCLES = [];
+const CIRCLES = new Array();
 const PHI = (1 + Math.sqrt(5)) / 2;
 
 function norm3(x, y, z) {
   const l = Math.hypot(x, y, z) || 1;
-  return [x / l, y / l, z / l];
+  return new Array(x / l, y / l, z / l);
 }
 
 function addCircle(nx, ny, nz, angularRadius, colorFront, colorBack, width) {
   const n = norm3(nx, ny, nz);
-  // Orthonormal basis (u, v) perpendicular to normal n
-  const ref = Math.abs(n[1]) < 0.9 ? [0, 1, 0] :;
+  const ref = Math.abs(n.at(1)) < 0.9 ? new Array(0, 1, 0) : new Array(1, 0, 0);
   const u = norm3(
-    ref[1]*n[2] - ref[2]*n[1],
-    ref[2]*n[0] - ref[0]*n[2],
-    ref[0]*n[1] - ref[1]*n[0]
+    ref.at(1)*n.at(2) - ref.at(2)*n.at(1),
+    ref.at(2)*n.at(0) - ref.at(0)*n.at(2),
+    ref.at(0)*n.at(1) - ref.at(1)*n.at(0)
   );
-  const v = [
-    n[1]*u[2] - n[2]*u[1],
-    n[2]*u[0] - n[0]*u[2],
-    n[0]*u[1] - n[1]*u[0]
-  ];
+  const v = new Array(
+    n.at(1)*u.at(2) - n.at(2)*u.at(1),
+    n.at(2)*u.at(0) - n.at(0)*u.at(2),
+    n.at(0)*u.at(1) - n.at(1)*u.at(0)
+  );
 
   const cosA = Math.cos(angularRadius);
   const sinA = Math.sin(angularRadius);
   const SEGMENTS = 96;
-  const pts = [];
+  const pts = new Array();
 
   for (let s = 0; s <= SEGMENTS; s++) {
     const t = (s / SEGMENTS) * Math.PI * 2;
     const ct = Math.cos(t), st = Math.sin(t);
-    pts.push([
-      n[0]*cosA + (u[0]*ct + v[0]*st)*sinA,
-      n[1]*cosA + (u[1]*ct + v[1]*st)*sinA,
-      n[2]*cosA + (u[2]*ct + v[2]*st)*sinA
-    ]);
+    pts.push(new Array(
+      n.at(0)*cosA + (u.at(0)*ct + v.at(0)*st)*sinA,
+      n.at(1)*cosA + (u.at(1)*ct + v.at(1)*st)*sinA,
+      n.at(2)*cosA + (u.at(2)*ct + v.at(2)*st)*sinA
+    ));
   }
-  CIRCLES.push({ pts, colorFront, colorBack, width });
+  CIRCLES.push({ pts: pts, colorFront: colorFront, colorBack: colorBack, width: width });
 }
 
-// 1. Primary Icosahedral & Hexagonal Axes (12 vertices + 20 face centers)
-const ICO_VERTS = [
-  [0, 1, PHI], [0, -1, PHI], [0, 1, -PHI], [0, -1, -PHI],
-  [1, PHI, 0], [-1, PHI, 0], [1, -PHI, 0], [-1, -PHI, 0],
-  [PHI, 0, 1], [-PHI, 0, 1], [PHI, 0, -1], [-PHI, 0, -1]
-];
+const ICO_VERTS = new Array(
+  new Array(0, 1, PHI),  new Array(0, -1, PHI),  new Array(0, 1, -PHI),  new Array(0, -1, -PHI),
+  new Array(1, PHI, 0),  new Array(-1, PHI, 0),  new Array(1, -PHI, 0),  new Array(-1, -PHI, 0),
+  new Array(PHI, 0, 1),  new Array(-PHI, 0, 1),  new Array(PHI, 0, -1),  new Array(-PHI, 0, -1)
+);
 
-// Great circles & concentric harmonic rings around the 12 icosahedral symmetry poles
 for (let i = 0; i < ICO_VERTS.length; i++) {
-  const [vx, vy, vz] = ICO_VERTS[i];
-  // Cyan great circles & major intersecting arcs
+  const vert = ICO_VERTS.at(i);
+  const vx = vert.at(0), vy = vert.at(1), vz = vert.at(2);
   addCircle(vx, vy, vz, Math.PI / 2, '#00f0ff', 'rgba(0, 140, 160, 0.25)', 1.25);
   addCircle(vx, vy, vz, Math.PI / 3, '#00d8f0', 'rgba(0, 120, 140, 0.20)', 1.0);
-  // Yellow sacred-geometry star rings (creates the 6-fold & 5-fold yellow vertex stars)
   addCircle(vx, vy, vz, Math.PI / 5, '#facc15', 'rgba(160, 130, 10, 0.22)', 1.1);
   addCircle(vx, vy, vz, 0.42 * Math.PI, 'rgba(234, 179, 8, 0.72)', 'rgba(130, 100, 10, 0.16)', 0.9);
 }
 
-// Orthogonal cardinal planes (horizontal equator + vertical meridians)
 addCircle(0, 1, 0, Math.PI / 2, '#facc15', 'rgba(160, 130, 10, 0.25)', 1.3);
 addCircle(1, 0, 0, Math.PI / 2, '#00f0ff', 'rgba(0, 140, 160, 0.25)', 1.3);
 addCircle(0, 0, 1, Math.PI / 2, '#4f46e5', 'rgba(79, 70, 229, 0.35)', 1.6);
 
-// Pointer / Touch Dragging (Omni-Directional)
 let dragging = false;
 let prevX = 0, prevY = 0;
 
@@ -325,7 +315,6 @@ canvas.addEventListener('pointerup', e => {
   canvas.releasePointerCapture(e.pointerId);
 });
 
-// Trackpad / Mouse Wheel 2D Omni-Scroll
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
   const sens = 0.0022;
@@ -333,7 +322,6 @@ canvas.addEventListener('wheel', e => {
   velY +=  e.deltaY * sens;
 }, { passive: false });
 
-// Keyboard WASD / Arrow Keys
 const keysDown = {};
 window.addEventListener('keydown', e => {
   keysDown[e.code] = true;
@@ -345,23 +333,29 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { keysDown[e.code] = false; });
 
 function resetSphere() {
-rotMat =;
-velX = 0;
-velY = 0;
-totalArc = 0;
-lastBearing = 0;
+  rotMat = new Array(
+    1, 0, 0,
+    0, 1, 0,
+    0, 0, 1
+  );
+  velX = 0;
+  velY = 0;
+  totalArc = 0;
+  lastBearing = 0;
 }
+
 const btnBack  = document.getElementById('btn-back');
 const btnDrift = document.getElementById('btn-drift');
 const btnReset = document.getElementById('btn-reset');
 const btnHide  = document.getElementById('btn-hide');
+
 function toggleBackFade() {
-dimBack = !dimBack;
-btnBack.textContent = dimBack ? 'BACK HEMISPHERE: DIM' : 'BACK HEMISPHERE: FULL';
-btnBack.classList.toggle('active', dimBack);
+  dimBack = !dimBack;
+  btnBack.textContent = dimBack ? 'BACK HEMISPHERE: DIM' : 'BACK HEMISPHERE: FULL';
+  btnBack.classList.toggle('active', dimBack);
 }
 function toggleHud() {
-hudVisible = !hudVisible;
+  hudVisible = !hudVisible;
 document.getElementById('hud-top').classList.toggle('hidden', !hudVisible);
 document.getElementById('hud-bottom').classList.toggle('hidden', !hudVisible);
 }
@@ -373,7 +367,6 @@ btnDrift.classList.toggle('active', autoDrift);
 };
 btnReset.onclick = resetSphere;
 btnHide.onclick = toggleHud;
-// Render Loop
 const elBearing = document.getElementById('t-bearing');
 const elSpeed   = document.getElementById('t-speed');
 const elArc     = document.getElementById('t-arc');
@@ -400,45 +393,42 @@ velY = 0;
 }
 }
 }
-// Update HUD Telemetry
 if (hudVisible) {
 const degPerSec = (Math.hypot(velX, velY) * 60 * 180 / Math.PI);
 elBearing.textContent = String(Math.round(lastBearing)).padStart(3, '0') + '°';
 elSpeed.textContent   = degPerSec.toFixed(1) + ' °/s';
 elArc.textContent     = totalArc.toFixed(2) + ' rad';
 }
-// Clear Canvas
 ctx.fillStyle = '#000000';
 ctx.fillRect(0, 0, W, H);
 const cx = W * 0.5;
 const cy = H * 0.5;
 const R = Math.min(W, H) * 0.46;
-// Outer Cobalt-Blue Horizon Boundary Ring (matching reference border)
 ctx.beginPath();
 ctx.arc(cx, cy, R, 0, Math.PI * 2);
 ctx.strokeStyle = '#3b38f5';
 ctx.lineWidth = 2.0;
 ctx.stroke();
-// Clip interior to the hamster-ball sphere boundary
 ctx.save();
 ctx.beginPath();
 ctx.arc(cx, cy, R, 0, Math.PI * 2);
 ctx.clip();
-const m0 = rotMat[0], m1 = rotMat[1], m2 = rotMat[2];
-const m3 = rotMat[3], m4 = rotMat[4], m5 = rotMat[5];
-const m6 = rotMat[6], m7 = rotMat[7], m8 = rotMat[8];
+const m0 = rotMat.at(0), m1 = rotMat.at(1), m2 = rotMat.at(2);
+const m3 = rotMat.at(3), m4 = rotMat.at(4), m5 = rotMat.at(5);
+const m6 = rotMat.at(6), m7 = rotMat.at(7), m8 = rotMat.at(8);
 // Pass 1: Back hemisphere arcs (z < 0)
 for (let c = 0; c < CIRCLES.length; c++) {
-const circ = CIRCLES[c];
+const circ = CIRCLES.at(c);
 const pts = circ.pts;
 ctx.beginPath();
 let drawing = false;
 for (let s = 0; s < pts.length; s++) {
-const p = pts[s];
-const z = m6p[0] + m7p[1] + m8p[2];
+const p = pts.at(s);
+const px = p.at(0), py = p.at(1), pz = p.at(2);
+const z = m6px + m7py + m8pz;
 if (z < 0) {
-const x = m0p[0] + m1p[1] + m2p[2];
-const y = m3p[0] + m4p[1] + m5*p[2];
+const x = m0px + m1py + m2pz;
+const y = m3px + m4py + m5*pz;
 const sx = cx + x * R;
 const sy = cy - y * R;
 if (!drawing) { ctx.moveTo(sx, sy); drawing = true; }
@@ -451,18 +441,19 @@ ctx.strokeStyle = dimBack ? circ.colorBack : circ.colorFront;
 ctx.lineWidth = dimBack ? circ.width * 0.75 : circ.width;
 ctx.stroke();
 }
-// Pass 2: Front hemisphere arcs (z >= 0) crisp and luminous
+// Pass 2: Front hemisphere arcs (z >= 0)
 for (let c = 0; c < CIRCLES.length; c++) {
-const circ = CIRCLES[c];
+const circ = CIRCLES.at(c);
 const pts = circ.pts;
 ctx.beginPath();
 let drawing = false;
 for (let s = 0; s < pts.length; s++) {
-const p = pts[s];
-const z = m6p[0] + m7p[1] + m8p[2];
+const p = pts.at(s);
+const px = p.at(0), py = p.at(1), pz = p.at(2);
+const z = m6px + m7py + m8pz;
 if (z >= -0.02) {
-const x = m0p[0] + m1p[1] + m2p[2];
-const y = m3p[0] + m4p[1] + m5*p[2];
+const x = m0px + m1py + m2pz;
+const y = m3px + m4py + m5*pz;
 const sx = cx + x * R;
 const sy = cy - y * R;
 if (!drawing) { ctx.moveTo(sx, sy); drawing = true; }
