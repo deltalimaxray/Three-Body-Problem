@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nested Gimbal Sphere &amp; Attitude HUD</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #060b14;
+    color: #e2e8f0;
+    font-family: 'Segoe UI', Tahoma, monospace;
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+
+  .hud {
+    position: fixed;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .hud.hidden { opacity: 0; }
+
+  #hud-top {
+    top: 14px;
+    left: 14px;
+    right: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .panel {
+    background: rgba(8, 15, 28, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 8px;
+    padding: 9px 13px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  }
+
+  .title {
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 0.06em;
+    color: #38bdf8;
+    text-transform: uppercase;
+  }
+  .sub {
+    font-size: 10px;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
+
+  .telemetry {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    gap: 4px 14px;
+    font-size: 11px;
+    font-family: monospace;
+  }
+  .lbl { color: #64748b; font-size: 9px; text-transform: uppercase; }
+  .val-sky { color: #38bdf8; font-weight: bold; }
+  .val-amb { color: #fbbf24; font-weight: bold; }
+  .val-em  { color: #34d399; font-weight: bold; }
+
+  #hud-bottom {
+    bottom: 14px;
+    left: 14px;
+    right: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .controls {
+    pointer-events: auto;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  button {
+    background: rgba(12, 22, 40, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: #38bdf8;
+    font-family: monospace;
+    font-size: 11px;
+    padding: 6px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  button:hover {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: #fbbf24;
+    color: #fbbf24;
+  }
+  button.active {
+    background: rgba(251, 191, 36, 0.2);
+    border-color: #fbbf24;
+    color: #fbbf24;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div class="hud" id="hud-top">
+  <div class="panel">
+    <div class="title">Nested Gimbal Sphere // Level Cockpit &amp; Attitude Meter</div>
+    <div class="sub">Outer World Rolls • Middle Frame Holds Compass • Inner Ball Reads Level &amp; Tilt</div>
+  </div>
+
+  <div class="panel telemetry">
+    <div><div class="lbl">World Heading</div><div class="val-amb" id="t-hdg">000° N</div></div>
+    <div><div class="lbl">Pitch Tilt</div><div class="val-sky" id="t-pitch">+00.0°</div></div>
+    <div><div class="lbl">Bank / Roll</div><div class="val-sky" id="t-roll">+00.0°</div></div>
+    <div><div class="lbl">Gimbal Lock</div><div class="val-em" id="t-status">LEVEL</div></div>
+  </div>
+</div>
+
+<div class="hud" id="hud-bottom">
+  <div class="panel">
+    <span class="lbl">Controls:</span>
+    <span style="font-size:10px;color:#cbd5e1;">[Drag / Swipe / WASD] Roll Outer Ball • [Wheel] Zoom • [Space] Freeze • [R] Level All • [H] Hide HUD</span>
+  </div>
+
+  <div class="controls">
+    <button id="btn-drift">AUTO-ROLL: OFF</button>
+    <button id="btn-reset">LEVEL &amp; RESET [R]</button>
+    <button id="btn-hide">HIDE HUD [H]</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { alpha: false });
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+
+// 3x3 Orientation Matrix for the Outer Rolling World Sphere
+let rotMat = [
+  1, 0, 0,
+  0, 1, 0,
+  0, 0, 1
+];
+
+let velX = 0;
+let velY = 0;
+let zoom = 1.0;
+let targetZoom = 1.0;
+let paused = false;
+let autoDrift = false;
+let hudVisible = true;
+
+function mulMat3(a, b) {
+  return [
+    a[0]*b[0] + a[1]*b[3] + a[2]*b[6], a[0]*b[1] + a[1]*b[4] + a[2]*b[7], a[0]*b[2] + a[1]*b[5] + a[2]*b[8],
+    a[3]*b[0] + a[4]*b[3] + a[5]*b[6], a[3]*b[1] + a[4]*b[4] + a[5]*b[7], a[3]*b[2] + a[4]*b[5] + a[5]*b[8],
+    a[6]*b[0] + a[7]*b[3] + a[8]*b[6], a[6]*b[1] + a[7]*b[4] + a[8]*b[7], a[6]*b[2] + a[7]*b[5] + a[8]*b[8]
+  ];
+}
+
+// Roll outer world sphere along any 360-degree vector
+function rollOuterBall(dx, dy) {
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1e-6) return;
+  const ux = -dy / dist;
+  const uy =  dx / dist;
+  const c = Math.cos(dist);
+  const s = Math.sin(dist);
+  const t = 1 - c;
+
+  const rAxis = [
+    t*ux*ux + c,  t*ux*uy,      s*uy,
+    t*ux*uy,      t*uy*uy + c, -s*ux,
+   -s*uy,         s*ux,         c
+  ];
+  rotMat = mulMat3(rAxis, rotMat);
+}
+
+// Build Illuminated Outer World Geometry (Latitude/Longitude Grid + Landmarks)
+const WORLD_LINES = [];
+const LANDMARKS = [
+  { name: 'NORTH TOWER', lat:  25, lon:   0, color: '#fbbf24' },
+  { name: 'EAST BEACON', lat:  10, lon:  90, color: '#38bdf8' },
+  { name: 'SOUTH ARCH',  lat: -20, lon: 180, color: '#f87171' },
+  { name: 'WEST HARBOR', lat:  15, lon: 270, color: '#34d399' },
+  { name: 'ZENITH DOME', lat:  75, lon:  45, color: '#c084fc' },
+  { name: 'NADIR BASIN', lat: -70, lon: 210, color: '#22d3ee' }
+];
+
+function latLonToVec(latDeg, lonDeg) {
+  const lat = latDeg * Math.PI / 180;
+  const lon = lonDeg * Math.PI / 180;
+  const cl = Math.cos(lat);
+  return [cl * Math.sin(lon), Math.sin(lat), cl * Math.cos(lon)];
+}
+
+// Latitude rings (cyan in upper sky hemisphere, warm amber-green in lower ground hemisphere, bright gold equator)
+for (let lat = -75; lat <= 75; lat += 15) {
+  const pts = [];
+  for (let lon = 0; lon <= 360; lon += 6) {
+    pts.push(latLonToVec(lat, lon));
+  }
+  let color = lat === 0 ? '#fbbf24' : (lat > 0 ? 'rgba(56, 189, 248, 0.55)' : 'rgba(52, 211, 153, 0.50)');
+  let width = lat === 0 ? 2.2 : 1.1;
+  WORLD_LINES.push({ pts, color, width });
+}
+
+// Longitude meridians
+for (let lon = 0; lon < 360; lon += 15) {
+  const pts = [];
+  for (let lat = -90; lat <= 90; lat += 6) {
+    pts.push(latLonToVec(lat, lon));
+  }
+  const isCardinal = (lon % 90 === 0);
+  WORLD_LINES.push({
+    pts,
+    color: isCardinal ? 'rgba(251, 191, 36, 0.7)' : 'rgba(148, 163, 184, 0.28)',
+    width: isCardinal ? 1.6 : 0.9
+  });
+}
+
+// Input Handling
+let dragging = false;
+let prevX = 0, prevY = 0;
+
+canvas.addEventListener('pointerdown', e => {
+  dragging = true;
+  prevX = e.clientX;
+  prevY = e.clientY;
+  velX = 0;
+  velY = 0;
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const R = Math.min(W, H) * 0.45 * zoom;
+  const dx = (e.clientX - prevX) / R;
+  const dy = -(e.clientY - prevY) / R;
+  prevX = e.clientX;
+  prevY = e.clientY;
+  velX = dx;
+  velY = dy;
+  rollOuterBall(velX, velY);
+});
+
+canvas.addEventListener('pointerup', e => {
+  dragging = false;
+  canvas.releasePointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.12 : 0.89;
+  targetZoom = Math.max(0.75, Math.min(2.6, targetZoom * factor));
+}, { passive: false });
+
+const keysDown = {};
+window.addEventListener('keydown', e => {
+  keysDown[e.code] = true;
+  if (e.code === 'Space') { e.preventDefault(); paused = !paused; }
+  if (e.key === 'r' || e.key === 'R') resetAll();
+  if (e.key === 'h' || e.key === 'H') toggleHud();
+});
+window.addEventListener('keyup', e => { keysDown[e.code] = false; });
+
+function resetAll() {
+  rotMat =;
+  velX = 0;
+  velY = 0;
+  targetZoom = 1.0;
+}
+
+const btnDrift = document.getElementById('btn-drift');
+const btnReset = document.getElementById('btn-reset');
+const btnHide  = document.getElementById('btn-hide');
+
+function toggleHud() {
+  hudVisible = !hudVisible;
+  document.getElementById('hud-top').classList.toggle('hidden', !hudVisible);
+  document.getElementById('hud-bottom').classList.toggle('hidden', !hudVisible);
+}
+
+btnDrift.onclick = () => {
+  autoDrift = !autoDrift;
+  btnDrift.textContent = autoDrift ? 'AUTO-ROLL: ON' : 'AUTO-ROLL: OFF';
+  btnDrift.classList.toggle('active', autoDrift);
+};
+btnReset.onclick = resetAll;
+btnHide.onclick = toggleHud;
+
+const elHdg    = document.getElementById('t-hdg');
+const elPitch  = document.getElementById('t-pitch');
+const elRoll   = document.getElementById('t-roll');
+const elStatus = document.getElementById('t-status');
+
+function drawOuterWorldSphere(cx, cy, R) {
+  // Illuminated sky-to-earth ambient backdrop inside outer sphere
+  const bgGrad = ctx.createRadialGradient(cx, cy - R * 0.25, R * 0.1, cx, cy, R);
+  bgGrad.addColorStop(0, '#102a4c');
+  bgGrad.addColorStop(0.55, '#0a192f');
+  bgGrad.addColorStop(1, '#050b14');
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.fillStyle = bgGrad;
+  ctx.fill();
+  ctx.clip();
+
+  const m0 = rotMat[0], m1 = rotMat[1], m2 = rotMat[2];
+  const m3 = rotMat[3], m4 = rotMat[4], m5 = rotMat[5];
+  const m6 = rotMat[6], m7 = rotMat[7], m8 = rotMat[8];
+
+  // Draw latitude & longitude lines on front hemisphere
+  for (let l = 0; l < WORLD_LINES.length; l++) {
+    const line = WORLD_LINES[l];
+    const pts = line.pts;
+    ctx.beginPath();
+    let penDown = false;
+    for (let s = 0; s < pts.length; s++) {
+      const p = pts[s];
+      const z = m6*p[0] + m7*p[1] + m8*p[2];
+      if (z >= -0.04) {
+        const x = m0*p[0] + m1*p[1] + m2*p[2];
+        const y = m3*p[0] + m4*p[1] + m5*p[2];
+        const sx = cx + x * R;
+        const sy = cy - y * R;
+        if (!penDown) { ctx.moveTo(sx, sy); penDown = true; }
+        else { ctx.lineTo(sx, sy); }
+      } else {
+        penDown = false;
+      }
+    }
+    ctx.strokeStyle = line.color;
+    ctx.lineWidth = line.width;
+    ctx.stroke();
+  }
+// Draw visible world landmarks so you always have clear visual reference points
+ctx.font = 'bold 10px monospace';
+ctx.textAlign = 'center';
+for (let i = 0; i < LANDMARKS.length; i++) {
+const lm = LANDMARKS[i];
+const p = latLonToVec(lm.lat, lm.lon);
+const z = m6p[0] + m7p[1] + m8p[2];
+if (z > 0.08) {
+const x = m0p[0] + m1p[1] + m2p[2];
+const y = m3p[0] + m4p[1] + m5*p[2];
+const sx = cx + x * R;
+const sy = cy - y * R;
+ctx.fillStyle = lm.color;
+ctx.beginPath();
+ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+ctx.fill();
+ctx.fillText(lm.name, sx, sy - 9);
+}
+}
+ctx.restore();
+// Outer sphere rim
+ctx.beginPath();
+ctx.arc(cx, cy, R, 0, Math.PI * 2);
+ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+ctx.lineWidth = 2;
+ctx.stroke();
+}
+function drawSteadyCompassBox(cx, cy, boxHalf) {
+// Middle layer: Steady, non-rolling reference box around the user with fixed world compass directions
+ctx.save();
+ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)';
+ctx.lineWidth = 1.6;
+ctx.strokeRect(cx - boxHalf, cy - boxHalf, boxHalf * 2, boxHalf * 2);
+// Corner brackets for cockpit framing
+const bLen = 14;
+ctx.strokeStyle = '#38bdf8';
+ctx.lineWidth = 2.5;
+const corners = [
+[-1, -1], [1, -1], [1, 1], [-1, 1]
+];
+for (let i = 0; i < corners.length; i++) {
+const sx = cx + corners[i][0] * boxHalf;
+const sy = cy + corners[i][1] * boxHalf;
+ctx.beginPath();
+ctx.moveTo(sx - corners[i][0] * bLen, sy);
+ctx.lineTo(sx, sy);
+ctx.lineTo(sx, sy - corners[i][1] * bLen);
+ctx.stroke();
+}
+// Fixed steady compass labels outside the rolling world
+ctx.fillStyle = '#fbbf24';
+ctx.font = 'bold 11px monospace';
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+ctx.fillText('N (STEADY)', cx, cy - boxHalf - 11);
+ctx.fillText('S', cx, cy + boxHalf + 11);
+ctx.fillText('W', cx - boxHalf - 12, cy);
+ctx.fillText('E', cx + boxHalf + 12, cy);
+ctx.restore();
+}
+function drawInnerAttitudeMeter(cx, cy, rInner, pitchRad, rollRad) {
+// Innermost layer: Aircraft Artificial Horizon ("Attitude Meter") + Centered User Silhouette
+ctx.save();
+ctx.beginPath();
+ctx.arc(cx, cy, rInner, 0, Math.PI * 2);
+ctx.clip();
+// Rotate horizon by the outer sphere's bank/roll angle, shift vertically by pitch angle
+ctx.save();
+ctx.translate(cx, cy);
+ctx.rotate(-rollRad);
+const pitchOffset = (pitchRad / (Math.PI / 2)) * rInner * 0.85;
+// Sky half (bright azure blue)
+ctx.fillStyle = '#0284c7';
+ctx.fillRect(-rInner * 2, -rInner * 2 + pitchOffset, rInner * 4, rInner * 2);
+// Ground half (warm earthy amber-brown)
+ctx.fillStyle = '#78350f';
+ctx.fillRect(-rInner * 2, pitchOffset, rInner * 4, rInner * 2);
+// Crisp white horizon line & pitch ladder rungs
+ctx.strokeStyle = '#ffffff';
+ctx.lineWidth = 2;
+ctx.beginPath();
+ctx.moveTo(-rInner * 1.5, pitchOffset);
+ctx.lineTo(rInner * 1.5, pitchOffset);
+ctx.stroke();
+ctx.lineWidth = 1;
+ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+for (let deg = -30; deg <= 30; deg += 15) {
+if (deg === 0) continue;
+const yRung = pitchOffset - (deg / 90) * rInner * 0.85;
+const wRung = Math.abs(deg) === 30 ? 22 : 14;
+ctx.beginPath();
+ctx.moveTo(-wRung, yRung);
+ctx.lineTo(wRung, yRung);
+ctx.stroke();
+}
+ctx.restore();
+// Centered calm user/pilot silhouette + level wings reference inside the steady box
+ctx.strokeStyle = '#fbbf24';
+ctx.lineWidth = 2.2;
+ctx.beginPath();
+ctx.moveTo(cx - rInner * 0.65, cy);
+ctx.lineTo(cx - 14, cy);
+ctx.lineTo(cx - 7, cy + 7);
+ctx.moveTo(cx + rInner * 0.65, cy);
+ctx.lineTo(cx + 14, cy);
+ctx.lineTo(cx + 7, cy + 7);
+ctx.stroke();
+// Centered figure icon (head + shoulders) anchored level at the center
+ctx.fillStyle = '#f8fafc';
+ctx.beginPath();
+ctx.arc(cx, cy - 10, 4.5, 0, Math.PI * 2);
+ctx.fill();
+ctx.beginPath();
+ctx.arc(cx, cy + 5, 9, Math.PI, 0, false);
+ctx.fill();
+ctx.restore();
+// Inner attitude sphere bezel
+ctx.beginPath();
+ctx.arc(cx, cy, rInner, 0, Math.PI * 2);
+ctx.strokeStyle = '#e2e8f0';
+ctx.lineWidth = 2;
+ctx.stroke();
+}
+function render() {
+requestAnimationFrame(render);
+zoom += (targetZoom - zoom) * 0.14;
+if (!paused) {
+const keyAccel = 0.0022 / zoom;
+if (keysDown['ArrowLeft']  || keysDown['KeyA']) velX -= keyAccel;
+if (keysDown['ArrowRight'] || keysDown['KeyD']) velX += keyAccel;
+if (keysDown['ArrowUp']    || keysDown['KeyW']) velY += keyAccel;
+if (keysDown['ArrowDown']  || keysDown['KeyS']) velY -= keyAccel;
+if (autoDrift && !dragging) {
+velX = 0.0040;
+velY = 0.0022;
+}
+if (!dragging) {
+if (Math.hypot(velX, velY) > 1e-5) {
+rollOuterBall(velX, velY);
+velX *= 0.94;
+velY *= 0.94;
+} else {
+velX = 0;
+velY = 0;
+}
+}
+}
+// Extract Pitch, Roll, and Heading from outer sphere matrix
+const pitchRad = Math.asin(Math.max(-1, Math.min(1, rotMat[7])));
+const rollRad  = Math.atan2(-rotMat[6], rotMat[8]);
+const hdgDeg   = ((Math.atan2(rotMat[2], rotMat[0]) * 180 / Math.PI) + 360) % 360;
+if (hudVisible) {
+const pitchDeg = pitchRad * 180 / Math.PI;
+const rollDeg  = rollRad * 180 / Math.PI;
+const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const cardinal = dirs[Math.round(hdgDeg / 45) % 8];
+elHdg.textContent   = String(Math.round(hdgDeg)).padStart(3, '0') + '° ' + cardinal;
+elPitch.textContent = (pitchDeg >= 0 ? '+' : '') + pitchDeg.toFixed(1) + '°';
+elRoll.textContent  = (rollDeg >= 0 ? '+' : '') + rollDeg.toFixed(1) + '°';
+const isLevel = Math.abs(pitchDeg) < 2.5 && Math.abs(rollDeg) < 2.5;
+elStatus.textContent = isLevel ? 'LEVEL' : 'TILTED';
+elStatus.style.color = isLevel ? '#34d399' : '#fbbf24';
+}
+// Clear Screen
+ctx.fillStyle = '#060b14';
+ctx.fillRect(0, 0, W, H);
+const cx = W * 0.5;
+const cy = H * 0.5;
+const minDim = Math.min(W, H);
+// Layer 1: Outer Rolling Illuminated World Sphere
+drawOuterWorldSphere(cx, cy, minDim * 0.45 * zoom);
+// Layer 2: Middle Steady Compass Box (remains level around the user)
+const boxHalf = Math.max(82, minDim * 0.16);
+drawSteadyCompassBox(cx, cy, boxHalf);
+// Layer 3: Inner Attitude Meter Sphere & Centered User Silhouette
+drawInnerAttitudeMeter(cx, cy, boxHalf * 0.72, pitchRad, rollRad);
+}
+render();
+</script>
+</body>
+</html>
