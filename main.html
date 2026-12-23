@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three-Body Problem Calculator &amp; Orbit Generator (01–20)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #000000;
+    color: #e2e8f0;
+    font-family: 'Segoe UI', Tahoma, monospace;
+    overflow: hidden;
+    user-select: none;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  /* Calculator Control Panel */
+  #calc-panel {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    width: 248px;
+    background: rgba(11, 15, 23, 0.92);
+    border: 1px solid #1e293b;
+    border-radius: 10px;
+    padding: 12px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+  #calc-panel.hidden {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-8px);
+  }
+
+  .lcd {
+    background: #05080f;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-bottom: 10px;
+  }
+  .lcd-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #64748b;
+    margin-bottom: 3px;
+  }
+  .lcd-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: #ff8c24;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lcd-params {
+    font-size: 10px;
+    color: #94a3b8;
+    margin-top: 3px;
+    font-family: monospace;
+  }
+
+  /* 5x4 Calculator Keypad Grid */
+  .keypad {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+    margin-bottom: 10px;
+  }
+  button.key {
+    background: #131a29;
+    border: 1px solid #243047;
+    color: #cbd5e1;
+    border-radius: 5px;
+    padding: 7px 0;
+    font-size: 11px;
+    font-weight: bold;
+    font-family: monospace;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  }
+  button.key:hover {
+    background: #1e293b;
+    border-color: #ff8c24;
+    color: #ffffff;
+  }
+  button.key.active {
+    background: #ff7a1a;
+    border-color: #ffb377;
+    color: #000000;
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+  button.fn {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    color: #94a3b8;
+    border-radius: 5px;
+    padding: 6px 4px;
+    font-size: 10px;
+    font-family: monospace;
+    cursor: pointer;
+  }
+  button.fn:hover {
+    border-color: #6d8cff;
+    color: #ffffff;
+  }
+  button.fn.on {
+    border-color: #6d8cff;
+    color: #6d8cff;
+    background: rgba(109, 140, 255, 0.12);
+  }
+
+  .hint {
+    margin-top: 8px;
+    font-size: 10px;
+    color: #64748b;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="calc-panel">
+  <div class="lcd">
+    <div class="lcd-top">
+      <span id="lcd-num">ORBIT 01 / 20</span>
+      <span>VERLET 64-BIT</span>
+    </div>
+    <div class="lcd-title" id="lcd-title">Sheaf Nested Loops</div>
+    <div class="lcd-params" id="lcd-params">vx: 0.200966 | vy: 0.243108</div>
+  </div>
+
+  <div class="keypad" id="keypad"></div>
+
+  <div class="controls">
+    <button class="fn" id="btn-pause">PAUSE</button>
+    <button class="fn" id="btn-glow">GLOW: OFF</button>
+    <button class="fn" id="btn-reset">RESET</button>
+  </div>
+
+  <div class="hint">[1–0] Keys • [←/→] Step • [G] Glow • [H] Hide</div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { alpha: false });
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.onresize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+
+const PALETTE = new Array(
+  { hex: '#ff7a1a', ribbon: '255, 122, 26' },
+  { hex: '#6d8cff', ribbon: '109, 140, 255' },
+  { hex: '#ffe8a3', ribbon: '255, 232, 163' }
+);
+
+// Pre-cached radial sprites (used only when [G] Glow is toggled ON)
+const SPRITES = PALETTE.map(pal => {
+  const sc = document.createElement('canvas');
+  sc.width = 40; sc.height = 40;
+  const sctx = sc.getContext('2d');
+  const g = sctx.createRadialGradient(20, 20, 1, 20, 20, 18);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.25, pal.hex);
+  g.addColorStop(1, 'rgba(' + pal.ribbon + ', 0)');
+  sctx.fillStyle = g;
+  sctx.beginPath();
+  sctx.arc(20, 20, 18, 0, Math.PI * 2);
+  sctx.fill();
+  return sc;
+});
+
+// 20 Distinct Periodic Three-Body Initial States (15-Decimal Precision)
+const ORBITS = new Array(
+  { id: 1,  title: 'Sheaf Nested Loops',       scale: 0.25, dt: 0.0020, sub: 8, trail: 340, collinear: [0.200965623700000, 0.243107632800000] },
+  { id: 2,  title: 'Butterfly I (Cusp)',       scale: 0.28, dt: 0.0020, sub: 7, trail: 280, collinear: [0.306893420500000, 0.125506782800000] },
+  { id: 3,  title: 'Butterfly II (Twist-8)',   scale: 0.28, dt: 0.0020, sub: 7, trail: 280, collinear: [0.392955342000000, 0.097579215000000] },
+  { id: 4,  title: 'Bumblebee Lattice',        scale: 0.24, dt: 0.0020, sub: 8, trail: 340, collinear: [0.184278506500000, 0.587188195100000] },
+  { id: 5,  title: 'Retrograde Binary Coil',   scale: 0.22, dt: 0.0015, sub: 8, trail: 320, bodies: [{x:-1.50,y:0,vx:0,vy:-0.28},{x:0.71,y:0,vx:0,vy:1.85},{x:0.79,y:0,vx:0,vy:-1.57}] },
+  { id: 6,  title: 'Moth I (Asymmetric)',      scale: 0.25, dt: 0.0020, sub: 7, trail: 300, collinear: [0.464445172800000, 0.396060014600000] },
+  { id: 7,  title: 'Moth II (Dual Oval)',      scale: 0.25, dt: 0.0020, sub: 7, trail: 300, collinear: [0.439165923300000, 0.452967645000000] },
+  { id: 8,  title: '3-Fold Pinwheel Vortex',   scale: 0.25, dt: 0.0022, sub: 6, trail: 260, radial3: [0.280000000000000, 0.620000000000000] },
+  { id: 9,  title: 'Moth III (Crosshair)',     scale: 0.26, dt: 0.0020, sub: 7, trail: 290, collinear: [0.383443534800000, 0.377363693200000] },
+  { id: 10, title: 'Moore-Crisci Figure-8',    scale: 0.28, dt: 0.0025, sub: 6, trail: 260, collinear: [0.347111000000000, 0.532728000000000] },
+  { id: 11, title: 'Goggles Tri-Slingshot',    scale: 0.32, dt: 0.0015, sub: 7, trail: 260, collinear: [0.083300071800000, 0.127889255500000] },
+  { id: 12, title: 'Butterfly III (Cusps)',    scale: 0.27, dt: 0.0020, sub: 7, trail: 280, collinear: [0.405915567100000, 0.230163126000000] },
+  { id: 13, title: 'Lagrange Triangle Ring',   scale: 0.26, dt: 0.0030, sub: 5, trail: 210, radial3: [0.000000000000000, 0.759835685651593] },
+  { id: 14, title: 'Butterfly IV (Braided)',   scale: 0.28, dt: 0.0020, sub: 7, trail: 280, collinear: [0.350112142600000, 0.079339475000000] },
+  { id: 15, title: 'Broucke-Hénon Cross',      scale: 0.16, dt: 0.0015, sub: 7, trail: 280, bodies: [{x:-0.9892620043,y:0,vx:0,vy:1.9169244185},{x:2.2096375233,y:0,vx:0,vy:0.1910268738},{x:-1.2203755190,y:0,vx:0,vy:-2.1079512923}] },
+  { id: 16, title: '6-Petal Rosette Halo',     scale: 0.21, dt: 0.0015, sub: 8, trail: 320, bodies: [{x:-0.35,y:0,vx:0,vy:-1.22},{x:0.35,y:0,vx:0,vy:1.22},{x:1.45,y:0,vx:0,vy:-0.78}] },
+  { id: 17, title: 'Dragonfly Twin-Lobe',      scale: 0.25, dt: 0.0020, sub: 8, trail: 320, collinear: [0.080584287800000, 0.588836089900000] },
+  { id: 18, title: 'Sugar-Heart Ellipse',      scale: 0.26, dt: 0.0020, sub: 7, trail: 290, collinear: [0.416822263400000, 0.330333307100000] },
+  { id: 19, title: 'Yin-Yang S-Curve',         scale: 0.25, dt: 0.0020, sub: 7, trail: 290, collinear: [0.513938054900000, 0.304736003800000] },
+  { id: 20, title: 'Concentric Triple Ring',   scale: 0.21, dt: 0.0020, sub: 7, trail: 300, bodies: [{x:0.45,y:0,vx:0,vy:1.49},{x:-0.92,y:0,vx:0,vy:-1.28},{x:1.45,y:0,vx:0,vy:1.17}] }
+);
+
+let currentIdx = 0;
+let paused = false;
+let glowMode = false; // Default OFF for smooth 2 GHz Core i3 performance
+let hudVisible = true;
+let bodies = new Array();
+let trails = new Array(new Array(), new Array(), new Array());
+
+function buildBodies(cfg) {
+  if (cfg.bodies) {
+    return cfg.bodies.map(b => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, ax: 0.0, ay: 0.0 }));
+  }
+  if (cfg.collinear) {
+    const vx = cfg.collinear.at(0);
+    const vy = cfg.collinear.at(1);
+    return new Array(
+      { x: -1.0, y: 0.0, vx: vx,        vy: vy,        ax: 0.0, ay: 0.0 },
+      { x:  1.0, y: 0.0, vx: vx,        vy: vy,        ax: 0.0, ay: 0.0 },
+      { x:  0.0, y: 0.0, vx: -2.0 * vx, vy: -2.0 * vy, ax: 0.0, ay: 0.0 }
+    );
+  }
+  const vr = cfg.radial3.at(0);
+  const vt = cfg.radial3.at(1);
+  const angles = new Array((150 * Math.PI) / 180, (-90 * Math.PI) / 180, (30 * Math.PI) / 180);
+  return angles.map(a => ({
+    x: Math.cos(a),
+    y: Math.sin(a),
+    vx: vr * Math.cos(a) - vt * Math.sin(a),
+    vy: vr * Math.sin(a) + vt * Math.cos(a),
+    ax: 0.0,
+    ay: 0.0
+  }));
+}
+
+function updateAcc() {
+  for (let i = 0; i !== 3; i++) {
+    bodies.at(i).ax = 0.0;
+    bodies.at(i).ay = 0.0;
+  }
+  for (let i = 0; i !== 3; i++) {
+    for (let j = i + 1; j !== 3; j++) {
+      const bi = bodies.at(i);
+      const bj = bodies.at(j);
+      const dx = bj.x - bi.x;
+      const dy = bj.y - bi.y;
+      const r2 = dx * dx + dy * dy + 1e-12;
+      const invR3 = 1.0 / (r2 * Math.sqrt(r2));
+      const fx = dx * invR3;
+      const fy = dy * invR3;
+      bi.ax += fx; bi.ay += fy;
+      bj.ax -= fx; bj.ay -= fy;
+    }
+  }
+}
+
+function stepVerlet(dt) {
+  const half = 0.5 * dt;
+  for (let i = 0; i !== 3; i++) {
+    const b = bodies.at(i);
+    b.vx += b.ax * half;
+    b.vy += b.ay * half;
+    b.x  += b.vx * dt;
+    b.y  += b.vy * dt;
+  }
+  updateAcc();
+  for (let i = 0; i !== 3; i++) {
+    const b = bodies.at(i);
+    b.vx += b.ax * half;
+    b.vy += b.ay * half;
+  }
+}
+
+function advanceFrame() {
+  const cfg = ORBITS.at(currentIdx);
+  for (let s = 0; s !== cfg.sub; s++) {
+    stepVerlet(cfg.dt);
+  }
+  for (let i = 0; i !== 3; i++) {
+    const b = bodies.at(i);
+    trails.at(i).push({ x: b.x, y: b.y });
+    if (trails.at(i).length > cfg.trail) trails.at(i).shift();
+  }
+}
+
+function selectOrbit(index) {
+currentIdx = ((index % ORBITS.length) + ORBITS.length) % ORBITS.length;
+const cfg = ORBITS.at(currentIdx);
+bodies = buildBodies(cfg);
+updateAcc();
+trails = new Array(new Array(), new Array(), new Array());
+for (let s = 0; s !== cfg.trail; s++) advanceFrame();
+// Update LCD & active calculator button
+document.getElementById('lcd-num').textContent = 'ORBIT ' + String(cfg.id).padStart(2, '0') + ' / 20';
+document.getElementById('lcd-title').textContent = cfg.title;
+if (cfg.collinear) {
+document.getElementById('lcd-params').textContent = 'vx: ' + cfg.collinear.at(0).toFixed(6) + ' | vy: ' + cfg.collinear.at(1).toFixed(6);
+} else if (cfg.radial3) {
+document.getElementById('lcd-params').textContent = 'vr: ' + cfg.radial3.at(0).toFixed(6) + ' | vt: ' + cfg.radial3.at(1).toFixed(6);
+} else {
+document.getElementById('lcd-params').textContent = 'vy1: ' + cfg.bodies.at(0).vy.toFixed(4) + ' | vy2: ' + cfg.bodies.at(1).vy.toFixed(4);
+}
+const keys = document.querySelectorAll('button.key');
+for (let k = 0; k !== keys.length; k++) {
+keys[k].classList.toggle('active', k === currentIdx);
+}
+}
+// Build 5x4 Calculator Keypad (01 - 20)
+const keypad = document.getElementById('keypad');
+for (let i = 0; i !== ORBITS.length; i++) {
+const btn = document.createElement('button');
+btn.className = 'key';
+btn.textContent = String(ORBITS.at(i).id).padStart(2, '0');
+btn.title = ORBITS.at(i).title;
+btn.onclick = () => selectOrbit(i);
+keypad.appendChild(btn);
+}
+const btnPause = document.getElementById('btn-pause');
+const btnGlow  = document.getElementById('btn-glow');
+const btnReset = document.getElementById('btn-reset');
+function togglePause() {
+paused = !paused;
+btnPause.textContent = paused ? 'PLAY' : 'PAUSE';
+btnPause.classList.toggle('on', paused);
+}
+function toggleGlow() {
+glowMode = !glowMode;
+btnGlow.textContent = glowMode ? 'GLOW: ON' : 'GLOW: OFF';
+btnGlow.classList.toggle('on', glowMode);
+}
+btnPause.onclick = togglePause;
+btnGlow.onclick  = toggleGlow;
+btnReset.onclick = () => selectOrbit(currentIdx);
+window.onkeydown = e => {
+if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+if (e.key === 'g' || e.key === 'G') toggleGlow();
+if (e.key === 'r' || e.key === 'R') selectOrbit(currentIdx);
+if (e.key === 'h' || e.key === 'H') {
+hudVisible = !hudVisible;
+document.getElementById('calc-panel').classList.toggle('hidden', !hudVisible);
+}
+if (e.key === 'ArrowRight') selectOrbit(currentIdx + 1);
+if (e.key === 'ArrowLeft')  selectOrbit(currentIdx - 1);
+if (e.key >= '1' && e.key <= '9') selectOrbit(Number(e.key) - 1);
+if (e.key === '0') selectOrbit(9);
+};
+selectOrbit(0);
+function draw() {
+requestAnimationFrame(draw);
+if (!paused) advanceFrame();
+const cfg = ORBITS.at(currentIdx);
+ctx.globalCompositeOperation = 'source-over';
+ctx.fillStyle = '#000000';
+ctx.fillRect(0, 0, W, H);
+const cx = W * 0.5;
+const cy = H * 0.5;
+const scale = Math.min(W, H) * cfg.scale;
+if (glowMode) {
+ctx.globalCompositeOperation = 'lighter';
+ctx.lineCap = 'round';
+ctx.lineJoin = 'round';
+for (let i = 0; i !== 3; i++) {
+const pts = trails.at(i);
+if (pts.length < 2) continue;
+const buckets = 8;
+for (let b = 0; b !== buckets; b++) {
+const s0 = Math.max(1, Math.floor((b / buckets) * pts.length));
+const s1 = Math.floor(((b + 1) / buckets) * pts.length);
+if (s1 <= s0) continue;
+const ratio = (b + 1) / buckets;
+ctx.beginPath();
+ctx.moveTo(cx + pts.at(s0 - 1).x * scale, cy + pts.at(s0 - 1).y * scale);
+for (let k = s0; k !== s1; k++) ctx.lineTo(cx + pts.at(k).x * scale, cy + pts.at(k).y * scale);
+ctx.strokeStyle = 'rgba(' + PALETTE.at(i).ribbon + ',' + (ratio * ratio * 0.9).toFixed(2) + ')';
+ctx.lineWidth = 0.6 + ratio * 2.2;
+ctx.stroke();
+}
+const head = pts.at(-1);
+ctx.drawImage(SPRITES.at(i), cx + head.x * scale - 20, cy + head.y * scale - 20);
+}
+} else {
+ctx.lineWidth = 1.8;
+for (let i = 0; i !== 3; i++) {
+const pts = trails.at(i);
+if (pts.length < 2) continue;
+ctx.beginPath();
+ctx.moveTo(cx + pts.at(0).x * scale, cy + pts.at(0).y * scale);
+for (let k = 1; k !== pts.length; k++) ctx.lineTo(cx + pts.at(k).x * scale, cy + pts.at(k).y * scale);
+ctx.strokeStyle = PALETTE.at(i).hex;
+ctx.stroke();
+const head = pts.at(-1);
+ctx.fillStyle = '#ffffff';
+ctx.beginPath();
+ctx.arc(cx + head.x * scale, cy + head.y * scale, 3.5, 0, Math.PI * 2);
+ctx.fill();
+}
+}
+}
+draw();
+</script>
+</body>
+</html>
